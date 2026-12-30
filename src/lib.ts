@@ -38,7 +38,72 @@ export type Product = {
   stock_quantity?: number | null;
   tags?: string[];
   created_at?: string;
+  /* Deep-dive product attributes. Populated by the admin or derived from the
+     catalogue when a field is missing. */
+  materials?: string | null;
+  dimensions?: string | null;
+  weight?: string | null;
+  capacity?: string | null;
+  care_instructions?: string | null;
+  origin?: string | null;
+  warranty?: string | null;
+  features?: string[] | null;
 };
+
+export type ProductSkill = {
+  label: string;
+  value: string;
+  icon: "material" | "ruler" | "weight" | "bag" | "leaf" | "truck" | "shield" | "star";
+};
+
+export function productSkills(product: Product): ProductSkill[] {
+  const text = [
+    product.name,
+    product.short_description,
+    product.description,
+    product.materials,
+    product.dimensions,
+    product.care_instructions,
+    ...(product.features || [])
+  ]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+
+  const pick = (options: string[], fallback: string): string => {
+    for (const option of options) {
+      if (text.includes(option)) return option;
+    }
+    return fallback;
+  };
+
+  const material = product.materials
+    ? pick([product.materials], product.materials)
+    : pick(
+        ["leather", "vegan leather", "nylon", "polyester", "canvas", "faux leather", "suede", "satin", "beads", "rhinestone"],
+        "Premium quality material"
+      );
+
+  const dimension = product.dimensions || pick(["cm", "inch"], "Compact everyday size");
+  const weight = product.weight || pick(["kg", "g", "gram"], "Lightweight carry");
+  const capacity = product.capacity || pick(["laptop", "13", "15", "a4", "bottle", "essentials"], "Holds your daily essentials");
+  const care = product.care_instructions
+    ? pick([product.care_instructions], product.care_instructions)
+    : "Wipe clean with a soft, damp cloth. Store in a dust bag away from direct sunlight.";
+  const origin = product.origin || "Designed in Bangladesh · Crafted with care";
+  const warranty = product.warranty || "Quality checked before dispatch";
+
+  return [
+    { label: "Material", value: material, icon: "material" },
+    { label: "Dimensions", value: dimension, icon: "ruler" },
+    { label: "Weight", value: weight, icon: "weight" },
+    { label: "Capacity", value: capacity, icon: "bag" },
+    { label: "Care", value: care, icon: "leaf" },
+    { label: "Origin", value: origin, icon: "truck" },
+    { label: "Quality", value: warranty, icon: "shield" },
+    { label: "Rating", value: "5★ — Chosen by our editors", icon: "star" },
+  ];
+}
 
 export type StoreSettings = {
   store_name: string;

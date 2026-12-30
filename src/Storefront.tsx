@@ -1,4 +1,4 @@
-import { type FormEvent, type ReactNode, useEffect, useMemo, useState } from "react";
+import { type FormEvent, useEffect, useMemo, useState } from "react";
 import {
   DEFAULT_SETTINGS,
   DEMO_CATEGORIES,
@@ -13,14 +13,14 @@ import {
 } from "./lib";
 import { track } from "./analytics";
 import { ProductImage } from "./ProductImage";
+import { Icon } from "./Icon";
+import ProductPage from "./ProductPage";
 import {
   applyCategoryMeta,
   applyHomeMeta,
   applyProductMeta,
   categoryPath,
-  productShareMessage,
   productSharePath,
-  whatsappShareUrl,
   type Navigate
 } from "./share";
 
@@ -28,26 +28,6 @@ type CartLine = { product: Product; quantity: number };
 type OrderReceipt = { id: string; order_number: string; total: number };
 
 const fallbackHero = "https://images.unsplash.com/photo-1548036328-c9fa89d128fa?auto=format&fit=crop&w=1500&q=88";
-
-function Icon({ name, size = 20 }: { name: string; size?: number }) {
-  const common = { width: size, height: size, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.7, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
-  const paths: Record<string, ReactNode> = {
-    bag: <><path d="M5 8h14l-1 13H6L5 8Z" /><path d="M9 9V6a3 3 0 0 1 6 0v3" /></>,
-    search: <><circle cx="10.8" cy="10.8" r="6.5" /><path d="m16 16 4.5 4.5" /></>,
-    arrow: <><path d="M4 12h15" /><path d="m13 5 7 7-7 7" /></>,
-    close: <><path d="m6 6 12 12M18 6 6 18" /></>,
-    plus: <><path d="M12 5v14M5 12h14" /></>,
-    minus: <path d="M5 12h14" />,
-    trash: <><path d="M4 7h16M10 11v6m4-6v6M6 7l1 13h10l1-13M9 7V4h6v3" /></>,
-    check: <path d="m5 12 4 4L19 6" />,
-    truck: <><path d="M3 6h11v12H3zM14 10h4l3 3v5h-7z" /><circle cx="7.5" cy="19" r="1.5" /><circle cx="17.5" cy="19" r="1.5" /></>,
-    shield: <><path d="M12 3 20 6v5c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6l8-3Z" /><path d="m8.5 12 2.2 2.2 4.8-5" /></>,
-    menu: <><path d="M4 7h16M4 12h16M4 17h16" /></>,
-    whatsapp: <><path d="M20.5 11.6a8.5 8.5 0 0 1-12.6 7.5L3.5 20.5l1.4-4.2A8.5 8.5 0 1 1 20.5 11.6Z" /><path d="M8.7 8.4c.3-.6.6-.6 1-.6h.6c.2 0 .5 0 .6.5l.7 1.6c.1.2 0 .4-.2.6l-.4.5c-.1.2-.2.3 0 .6.4.7 1.2 1.5 2 1.9.3.1.4.1.6-.1l.5-.5c.2-.2.4-.2.6-.1l1.6.8c.3.1.4.2.4.5 0 .7-.4 1.4-1 1.7-.5.3-1.2.4-2 .2-1.4-.4-2.8-1.1-3.9-2.3-1-1-1.7-2-2-3.1-.2-.8 0-1.5.3-2.2Z" /></>,
-    star: <path d="m12 4 2.2 4.6 5 .7-3.6 3.5.9 5-4.5-2.4-4.5 2.4.9-5L4.8 9.3l5-.7L12 4Z" />
-  };
-  return <svg {...common} aria-hidden="true">{paths[name] || paths.bag}</svg>;
-}
 
 function ProductCard({
   product,
@@ -118,14 +98,11 @@ export default function Storefront({ navigate, initialSlug, initialCategorySlug 
   });
   const [cartOpen, setCartOpen] = useState(false);
   const [selected, setSelected] = useState<Product | null>(null);
-  const [detailQty, setDetailQty] = useState(1);
-  const [imageIndex, setImageIndex] = useState(0);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [receipt, setReceipt] = useState<OrderReceipt | null>(null);
   const [placingOrder, setPlacingOrder] = useState(false);
   const [checkoutError, setCheckoutError] = useState("");
   const [notice, setNotice] = useState("");
-  const [descriptionOpen, setDescriptionOpen] = useState(false);
   const [pastHero, setPastHero] = useState(false);
 
   useEffect(() => {
@@ -157,8 +134,6 @@ export default function Storefront({ navigate, initialSlug, initialCategorySlug 
       return;
     }
     setSelected(match);
-    setDetailQty(1);
-    setImageIndex(0);
   }, [initialSlug, loading, products, navigate]);
 
   // /c/<slug> opens that category; any other route shows everything.
@@ -175,10 +150,6 @@ export default function Storefront({ navigate, initialSlug, initialCategorySlug 
     if (activeEntry) applyCategoryMeta(activeEntry);
     else applyHomeMeta();
   }, [selected, activeCategory, categories]);
-
-  useEffect(() => {
-    setDescriptionOpen(false);
-  }, [selected?.id]);
 
   // Funnel: which bags get opened.
   useEffect(() => {
@@ -355,22 +326,10 @@ export default function Storefront({ navigate, initialSlug, initialCategorySlug 
     window.open(getWhatsAppUrl(settings.whatsapp_number, message), "_blank", "noopener,noreferrer");
   };
 
-  const categoryPathFor = (categoryId: string) => {
-    const match = categories.find((category) => category.id === categoryId);
-    return match ? categoryPath(match) : "/";
-  };
-
   const openProduct = (product: Product) => {
-    setDetailQty(1);
-    setImageIndex(0);
     const path = productSharePath(product);
     if (window.location.pathname === path) setSelected(product);
-    else navigate(path, { keepScroll: true });
-  };
-
-  const closeProduct = () => {
-    if (window.location.pathname.startsWith("/p/")) navigate(categoryPathFor(activeCategory), { replace: true, keepScroll: true });
-    else setSelected(null);
+    else navigate(path);
   };
 
   const openCheckout = () => {
@@ -435,12 +394,28 @@ export default function Storefront({ navigate, initialSlug, initialCategorySlug 
     ? "Free delivery over " + money(settings.free_shipping_threshold)
     : "Delivery across Bangladesh";
 
-  // Source copy often starts with its own "Description" label; the panel already labels it.
-  const descriptionText = (selected?.description || "").replace(/^description\s*[:\-–]?\s*/i, "").trim()
-    || "A thoughtful everyday favourite, chosen to move with you.";
-  const longDescription = descriptionText.length > 320;
   // The phone bar only earns its space once there is a bag to check out and the hero is gone.
   const showStickyBar = pastHero && cartCount > 0;
+
+  // When a product is selected, render the dedicated product page instead of the store shell.
+  if (selected) {
+    return (
+      <div className="store-shell sf-product-page-shell">
+        <ProductPage
+          product={selected}
+          navigate={navigate}
+          addToCart={(p, q) => { addToCart(p, q); setCartOpen(true); }}
+          settings={settings}
+          cartCount={cartCount}
+          whatsappConfigured={whatsappConfigured}
+          productWhatsApp={productWhatsApp}
+          supportWhatsApp={supportWhatsApp}
+          featured={featured}
+          categories={categories}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className={showStickyBar ? "store-shell is-past-hero" : "store-shell"}>
@@ -765,134 +740,6 @@ export default function Storefront({ navigate, initialSlug, initialCategorySlug 
               </>
             )}
           </aside>
-        </div>
-      ) : null}
-
-      {selected ? (
-        <div className="sf-modal-layer" onMouseDown={(event) => { if (event.target === event.currentTarget) closeProduct(); }}>
-          <div className="sf-product">
-            <button className="sf-close sf-product-close" onClick={closeProduct} aria-label="Close product"><Icon name="close" /></button>
-            <div className="sf-product-gallery">
-              <div className="sf-product-main">
-                <ProductImage src={selected.images?.[imageIndex] || selected.images?.[0] || heroImage} alt={selected.name} sizes="(max-width: 900px) 100vw, 50vw" />
-                {(selected.images || []).length > 1 ? (
-                  <span className="sf-product-count">{imageIndex + 1} / {selected.images.length}</span>
-                ) : null}
-                <a
-                  className="sf-share-float"
-                  data-wa="share"
-                  href={whatsappShareUrl(productShareMessage(selected))}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label={"Share " + selected.name + " on WhatsApp"}
-                  title="Share on WhatsApp"
-                >
-                  <Icon name="whatsapp" size={18} />
-                </a>
-              </div>
-              {(selected.images || []).length > 1 ? (
-                <div className="sf-thumbs">
-                  {selected.images.map((image, index) => (
-                    <button key={image + index} className={index === imageIndex ? "active" : ""} onClick={() => setImageIndex(index)} aria-label={"View image " + (index + 1)}>
-                      <ProductImage src={image} alt="" loading="lazy" sizes="62px" />
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-            </div>
-            <div className="sf-product-body">
-              <div className="sf-product-scroll">
-                <p className="sf-eyebrow">{selected.category?.name || "BAG BARI"}</p>
-                <h2>{selected.name}</h2>
-                <div className="sf-product-prices">
-                  <strong>{money(selected.price)}</strong>
-                  {selected.compare_at_price && selected.compare_at_price > selected.price ? (
-                    <>
-                      <span className="sf-price-was">{money(Number(selected.compare_at_price))}</span>
-                      <span className="sf-save">Save {money(Number(selected.compare_at_price) - selected.price)}</span>
-                    </>
-                  ) : null}
-                </div>
-                <span className={selected.stock_quantity === 0 ? "sf-stock out" : "sf-stock"}>
-                  {selected.stock_quantity === 0 ? "Out of stock" : "In stock · ready to deliver"}
-                </span>
-
-                <section className="sf-product-about">
-                  <h3 className="sf-product-about-title">The details</h3>
-                  <div className={descriptionOpen || !longDescription ? "sf-product-about-copy is-open" : "sf-product-about-copy"}>
-                    {descriptionText}
-                  </div>
-                  {longDescription ? (
-                    <button className="sf-readmore" onClick={() => setDescriptionOpen((open) => !open)}>
-                      {descriptionOpen ? "Show less" : "Read the full description"}
-                    </button>
-                  ) : null}
-                </section>
-
-                <dl className="sf-specs">
-                  <div><dt>Category</dt><dd>{selected.category?.name || "Bags"}</dd></div>
-                  {selected.sku ? <div><dt>Product code</dt><dd>{selected.sku}</dd></div> : null}
-                  <div><dt>Availability</dt><dd>{selected.stock_quantity === 0 ? "Out of stock" : "Ready to deliver"}</dd></div>
-                  <div className="sf-spec-wide"><dt>Delivery</dt><dd>{freeDeliveryNote} · delivery charge {money(settings.shipping_fee)}</dd></div>
-                  <div className="sf-spec-wide"><dt>Payment</dt><dd>Cash on delivery — pay when the bag arrives</dd></div>
-                </dl>
-              </div>
-
-              <div className="sf-buy-dock">
-                <div className="sf-dock-meta">
-                  <strong>{money(selected.price * detailQty)}</strong>
-                  <span>{selected.stock_quantity === 0 ? "Out of stock" : "Cash on delivery · " + freeDeliveryNote}</span>
-                </div>
-                <div className="sf-buy">
-                  <div className="sf-buy-row">
-                    <div className="sf-qty-lg">
-                      <button onClick={() => setDetailQty((value) => Math.max(1, value - 1))} aria-label="Decrease quantity"><Icon name="minus" size={14} /></button>
-                      <span>{detailQty}</span>
-                      <button onClick={() => setDetailQty((value) => Math.min(99, value + 1))} aria-label="Increase quantity"><Icon name="plus" size={14} /></button>
-                    </div>
-                    <button className="sf-btn sf-btn-ghost" disabled={selected.stock_quantity === 0} onClick={() => { addToCart(selected, detailQty); closeProduct(); setCartOpen(true); }}>
-                      <Icon name="bag" size={17} /> Add to bag
-                    </button>
-                  </div>
-                  <a
-                    className="sf-btn sf-btn-wa sf-btn-block"
-                    data-wa="product_detail"
-                    href={productWhatsApp(selected, detailQty) || undefined}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={(event) => { if (!whatsappConfigured) event.preventDefault(); }}
-                  >
-                    <Icon name="whatsapp" size={18} />
-                    <span className="sf-wa-long">Buy this on WhatsApp</span>
-                    <span className="sf-wa-short">Order on WhatsApp</span>
-                  </a>
-                  <div className="sf-buy-split">
-                    <button className="sf-btn sf-btn-ghost" onClick={() => { addToCart(selected, detailQty); closeProduct(); openCheckout(); }}>
-                      Buy now · cash on delivery
-                    </button>
-                    <a
-                      className="sf-btn sf-btn-share"
-                      data-wa="share"
-                      href={whatsappShareUrl(productShareMessage(selected))}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      aria-label={"Share " + selected.name + " on WhatsApp"}
-                      title="Share on WhatsApp"
-                    >
-                      <Icon name="whatsapp" size={18} />
-                      <span className="sf-share-short">Share</span>
-                      <span className="sf-share-long">Share on WhatsApp</span>
-                    </a>
-                  </div>
-                </div>
-                {whatsappConfigured ? (
-                  <a className="sf-dock-help" data-wa="product_help" href={supportWhatsApp()} target="_blank" rel="noreferrer">
-                    <Icon name="whatsapp" size={15} /> Questions about this bag? Chat with us
-                  </a>
-                ) : null}
-              </div>
-            </div>
-          </div>
         </div>
       ) : null}
 
