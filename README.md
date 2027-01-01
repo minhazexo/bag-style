@@ -1,8 +1,27 @@
 # Bag Bari
 
-A mobile-first storefront and private admin dashboard built with **Bun, Vite, React, TypeScript and Supabase**, configured for Vercel.
+A mobile storefront for bag sellers who take orders through WhatsApp and cash on delivery. Shoppers can browse by category, open a product link and choose how to order. Staff manage products, stock and orders in a private dashboard.
 
-## Local setup
+[Mobile storefront](screenshots/gold/wa-hero-375.png) · [Shopping bag](screenshots/gold/pre-cart-375.png) · [Storefront code](src/Storefront.tsx) · [Admin code](src/Admin.tsx)
+
+## Two ways to order
+
+| WhatsApp inquiry | Cash on delivery |
+| --- | --- |
+| The shopper opens a draft message with item details and quantities. They review and send it, then the shop confirms availability and delivery in chat. Opening WhatsApp alone does not create an order. | The shopper submits the checkout form. A [Supabase database function](supabase/schema.sql) records a pending order. Staff can review it and update its status from the dashboard. |
+
+<p align="center">
+  <img src="screenshots/gold/wa-hero-375.png" width="235" alt="Mobile storefront with a featured travel backpack and a shopping bag button" />
+  <img src="screenshots/gold/pre-cart-375.png" width="235" alt="Shopping bag with quantity controls, delivery total and a WhatsApp order button" />
+</p>
+
+These are sample screens. The catalog, stock and prices are for demonstration. See [the launch checklist](#before-launch) before accepting orders.
+
+## Development
+
+The project uses React, TypeScript, Vite, Bun and Supabase. [Product message formatting](src/lib.ts) and [product pages](src/ProductPage.tsx) are separate from the [storefront and checkout](src/Storefront.tsx).
+
+### Local setup
 
 1. Install Bun.
 2. Run `bun install`.
@@ -17,7 +36,7 @@ A mobile-first storefront and private admin dashboard built with **Bun, Vite, Re
 - Use `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`.
 - Never expose a `service_role` / secret key in a VITE variable or browser bundle.
 - Run `supabase/schema.sql`. It creates categories, products, settings, the admin allow-list, orders, order items, a secure checkout RPC, RLS policies and the public `product-images` bucket.
-- Supabase changed default Data API exposure behaviour for new tables in 2026. The SQL grants Data API privileges explicitly; also ensure the `public` schema is enabled in Project Settings → API → Data API.
+- Supabase changed default Data API exposure behaviour for new tables in 2026. The SQL grants Data API privileges explicitly. Also ensure the `public` schema is enabled in Project Settings → API → Data API.
 - Create an admin user under Authentication → Users. Copy its UUID and run:
 
 ```sql
@@ -42,12 +61,12 @@ Imported images initially retain their source URLs. For permanent ownership and 
 
 ## Store and orders
 
-- Guest checkout; no customer account is required.
+- Guest checkout works without a customer account.
 - Cash on delivery is the initial payment method.
 - Product prices, stock, shipping and totals are calculated in the database checkout function, not trusted from the browser.
 - Stock is decremented inside the checkout transaction.
 - Orders start as pending and can be managed from Admin → Orders.
-- WhatsApp ordering opens a pre-filled message with the cart items. The store team must confirm the conversation; clicking the link alone does not create a recorded order.
+- WhatsApp ordering opens a pre-filled message with the cart items. The store team must confirm the conversation. Clicking the link alone does not create a recorded order.
 - Online card or mobile-wallet payments are not enabled. Add a payment provider only after its merchant account and server-side verification flow are available.
 
 ## Vercel
@@ -56,8 +75,8 @@ Imported images initially retain their source URLs. For permanent ownership and 
 2. Add these Environment Variables to the project (Production, Preview and Development): `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` and `SITE_URL` (for example `https://bag-style.com`, no trailing slash). Optionally add `VITE_POSTHOG_KEY` and `VITE_POSTHOG_HOST`.
 3. Deploy and add the custom domain in Vercel settings.
 4. Shared links to `/p/<slug>` get their own title, description and Open Graph image: `bun run build` prerenders one page per product and category. Without `SITE_URL` on the deployment the sitemap, canonical links and product JSON-LD are skipped and the build log says so.
-5. `vercel.json` rewrites unknown paths to `index.html` so `/admin` and other client routes survive a hard refresh; `/assets/*` is cached immutably, and the prerendered `/p/<slug>` and `/c/<slug>` pages plus `sitemap.xml` and `robots.txt` are served as real files.
+5. `vercel.json` rewrites unknown paths to `index.html` so `/admin` and other client routes survive a hard refresh. `/assets/*` is cached immutably, and the prerendered `/p/<slug>` and `/c/<slug>` pages plus `sitemap.xml` and `robots.txt` are served as real files.
 
 ## Before launch
 
-Import and verify the complete original catalogue; replace preview imagery and copy with the store's approved assets; add the official WhatsApp number and shipping rules; create the admin allow-list row; place a test order; and verify order status handling on mobile.
+Import and verify the complete original catalogue. Replace preview imagery and copy with the store's approved assets, add the official WhatsApp number and shipping rules. Create the admin allow-list row. Place a test order and verify order status handling on mobile.
