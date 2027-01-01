@@ -261,6 +261,23 @@ async function main() {
     productEntries.push({ loc: url, lastmod: isoDate(product.updated_at) });
   }
 
+  const pairEntries = [];
+  const pairs = JSON.parse(await readFile(join(root, "src/pairs.json"), "utf8"));
+  for (const pair of pairs) {
+    const items = pair.codes.map(code => products.find(product => product.sku === code));
+    if (items.some(product => !product || product.stock_quantity === 0)) continue;
+    const title = pair.title + " | " + STORE_NAME;
+    const url = siteUrl ? siteUrl + "/pair/" + pair.slug : "";
+    await writePage(["pair", pair.slug], render(template, {
+      title,
+      block: metaBlock({
+        title, description: pair.description, name: pair.title,
+        image: absolute(items[0].images?.[0] || ""), url, canonical: url
+      })
+    }));
+    pairEntries.push({ loc: url, lastmod: items.map(p => isoDate(p.updated_at)).sort().pop() });
+  }
+
   const categoryEntries = [];
   for (const category of categories) {
     const slug = clean(category.slug);
@@ -292,6 +309,7 @@ async function main() {
     const newest = productEntries.map((entry) => entry.lastmod).sort().pop() || "";
     await writeFile(join(distDir, "sitemap.xml"), sitemapXml([
       { loc: siteUrl + "/", lastmod: newest },
+      ...pairEntries,
       ...categoryEntries,
       ...productEntries
     ]), "utf8");
@@ -300,7 +318,7 @@ async function main() {
   console.log(
     "[seo] Wrote " + productEntries.length + " product pages to dist/p/, "
     + categoryEntries.length + " category pages to dist/c/"
-    + (siteUrl ? " and dist/sitemap.xml with " + (productEntries.length + categoryEntries.length + 1) + " URLs." : ".")
+    + (siteUrl ? " and dist/sitemap.xml with " + (productEntries.length + categoryEntries.length + pairEntries.length + 1) + " URLs." : ".")
   );
 }
 

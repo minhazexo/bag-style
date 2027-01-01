@@ -78,7 +78,7 @@ type PageMeta = {
 };
 
 /** Every route writes the same set of tags, so titles and previews stay in step. */
-function applyPageMeta({ title, description, image, url, alt = STORE_NAME, type = "website", price }: PageMeta) {
+export function applyPageMeta({ title, description, image, url, alt = STORE_NAME, type = "website", price }: PageMeta) {
   document.title = title;
   const entries: Array<["property" | "name", string, string]> = [
     ["name", "description", description],

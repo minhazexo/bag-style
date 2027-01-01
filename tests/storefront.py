@@ -101,6 +101,29 @@ def check(page):
           '.sf-header-inner,.campaign-caption,.sf-card-actions,.sf-toolbar,.shop-filters'
         )].every(el => el.scrollWidth <= el.clientWidth + 2)"""), width
 
+    data["products"] = [
+        dict(bag, id="pack", name="Backpack", slug="pack", sku="605", price=1550),
+        dict(bag, id="travel", name="Travel Bag", slug="travel", sku="774", price=1450)
+    ]
+    page.goto(STORE + "/pair/work-travel")
+    expect(el(".pair-order")).to_contain_text("3,000")
+    expect(el(".pair-order")).to_contain_text("Free delivery")
+    page.get_by_text("Add both to bag").click()
+    expect(el(".sf-cart-line")).to_have_count(2)
+    el(".sf-remove").first.click()
+    page.keyboard.press("Escape")
+    el(".pair-order button").click()
+    expect(el(".sf-cart-line")).to_have_count(2)
+    expect(el(".sf-drawer-foot")).to_contain_text("3,000")
+    page.keyboard.press("Escape")
+    data["products"][1]["stock_quantity"] = 0
+    page.reload()
+    expect(el(".pair-order")).to_contain_text("sold out")
+    expect(el(".pair-order button")).to_have_count(0)
+    data["products"].pop()
+    page.reload()
+    expect(el(".sf-empty")).to_contain_text("no longer available")
+
     before = len(calls)
     page.goto(STORE + "/demo")
     el(".campaign-link").click()
@@ -114,7 +137,7 @@ def check(page):
     assert draft.startswith("mailto:") and "My%20Shop%20%26%20Co" in draft
     assert len(calls) == before and len(orders) == 2
     assert not errors, errors
-    print("Passed checkout, receipt, saved items, search, mobile menu, responsive layout and demo isolation.")
+    print("Passed checkout, receipt, saved items, search, mobile menu, responsive layout, pairings and demo isolation.")
 
 
 if __name__ == "__main__":

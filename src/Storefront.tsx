@@ -29,6 +29,7 @@ import { MAX_LINES, inCategory, localDigits, readLocal, restoreCart, savedIds, s
 import Modal from "./Modal";
 import Studio from "./Studio";
 import Hero from "./Hero";
+import PairPage from "./PairPage";
 
 type OrderReceipt = { id: string; order_number: string; total: number };
 
@@ -89,9 +90,10 @@ function ProductCard({
   );
 }
 
-export default function Storefront({ navigate, initialSlug, initialCategorySlug, demo }: { navigate: Navigate; initialSlug?: string; initialCategorySlug?: string; demo: boolean }) {
+export default function Storefront({ navigate, initialSlug, initialCategorySlug, demo, pairSlug }: { pairSlug?: string; navigate: Navigate; initialSlug?: string; initialCategorySlug?: string; demo: boolean }) {
   const supabase = demo ? null : client;
   const preview = !supabase;
+  const pairing = !preview && pairSlug;
   const cartKey = preview ? "bag-demo-cart" : "bag-style-cart";
   const savedKey = cartKey + "-saved";
   const track: typeof capture = preview ? () => {} : capture;
@@ -145,7 +147,7 @@ export default function Storefront({ navigate, initialSlug, initialCategorySlug,
     const observer = new IntersectionObserver(([entry]) => setPastHero(!entry.isIntersecting), { threshold: 0 });
     observer.observe(hero);
     return () => observer.disconnect();
-  }, [selected]);
+  }, [selected, pairing]);
 
   // /p/<slug> links open the matching product, so a forwarded link lands on that bag.
   useEffect(() => {
@@ -163,11 +165,12 @@ export default function Storefront({ navigate, initialSlug, initialCategorySlug,
 
   // Keep the document title/preview tags in step with the URL, including on back/forward.
   useEffect(() => {
+    if (pairing) return;
     if (selected) return applyProductMeta(selected);
     const activeEntry = categories.find((category) => category.id === activeCategory);
     if (activeEntry && activeCategory !== "all") applyCategoryMeta(activeEntry);
     else applyHomeMeta();
-  }, [selected, activeCategory, categories]);
+  }, [selected, activeCategory, categories, pairing]);
 
   // Funnel: which bags get opened.
   useEffect(() => {
@@ -440,7 +443,19 @@ export default function Storefront({ navigate, initialSlug, initialCategorySlug,
         <button onClick={() => setStudio(true)}>Get a store like this <Icon name="arrow" size={15}/></button>
       </div>}
       {studio && <Studio close={() => setStudio(false)} />}
-      {selected ? (
+      {pairing ? (
+        <PairPage slug={pairing} products={products} settings={settings} cart={cart}
+          loading={loading} error={loadError} browse={clearFilters} open={openProduct}
+          viewBag={() => setCartOpen(true)}
+          add={items => {
+            setCart(current => [...current, ...items.map(product => ({ product, quantity: 1 }))]);
+            for (const product of items) {
+              track("add_to_bag", { product_id: product.id, product_slug: product.slug, price: product.price,
+                quantity: 1, cart_size: cartCount + items.length, source: pairing });
+            }
+            setCartOpen(true);
+          }} />
+      ) : selected ? (
         <ProductPage
           key={selected.id}
           product={selected}

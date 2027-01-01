@@ -46,5 +46,6 @@ export default function App() {
   if (path.startsWith("/admin")) return <Admin navigate={navigate} />;
 
   const route = readRoute(demo ? path.slice(5) : path);
-  return <Storefront key={demo ? "demo" : "store"} demo={demo} navigate={navigate} initialSlug={route.productSlug} initialCategorySlug={route.categorySlug} />;
+  const pairSlug = demo ? undefined : path.match(/^\/pair\/([a-z-]+)\/?$/)?.[1];
+  return <Storefront pairSlug={pairSlug} key={demo ? "demo" : "store"} demo={demo} navigate={navigate} initialSlug={route.productSlug} initialCategorySlug={route.categorySlug} />;
 }

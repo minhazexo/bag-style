@@ -179,3 +179,37 @@ img[src$="/catalog-demo.webp"]:not(.campaign-photo img) { object-position: 87% c
   .demo-banner { font-size: 10px; gap: 5px; }
   .demo-banner svg { display: none; }
 }
+
+/* Two-item collections for links shared by the shop. */
+.pair-page { min-height: 100dvh; max-width: 1280px; margin: auto; padding: 0 4vw; }
+.pair-page header { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 20px 0; border-bottom: 1px solid var(--sf-line); }
+.pair-page header .sf-link { justify-self: start; }
+.pair-page header .sf-bag-btn { justify-self: end; }
+.pair-layout {
+  display: grid; grid-template-columns: 56% 1fr; grid-template-rows: 1fr 1fr; gap: 26px 6%;
+  margin: clamp(32px,7vw,114px) 0; padding-bottom: 32px;
+}
+.pair-title { align-self: end; }
+.pair-title h1 { font: 500 clamp(46px,4.6vw,70px)/1.06 var(--sf-serif); letter-spacing: -.035em; margin: 0 0 18px; }
+.pair-title > p:last-child { color: var(--sf-body); font-size: 17px; max-width: 390px; }
+.pair-items { grid-column: 1; grid-row: 1 / span 2; display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 14px; }
+.pair-items button { padding: 0; background: transparent; border: 0; color: inherit; text-align: left; }
+.pair-items img { display: block; border-radius: 8px; background: #f5ebde; width: 100%; aspect-ratio: 4/5; object-fit: contain; margin-bottom: 14px; }
+.pair-items span { display: flex; justify-content: space-between; align-items: center; color: var(--sf-body); }
+.pair-order { border-top: 1px solid var(--sf-line); padding-top: 18px; }
+.store-shell .pair-order .sf-sum-row.total { font-size: 22px; margin: 0 0 5px; border: 0; padding: 0; }
+.pair-order .sf-btn { margin: 20px 0 12px; }
+.pair-order small { color: var(--sf-muted); display: block; line-height: 1.5; }
+@media (max-width: 850px) {
+  .pair-page { max-width: 560px; padding: 0 18px; }
+  .pair-page header { padding: 10px 0; }
+  .pair-page header .sf-link { font-size: 12px; gap: 3px; }
+  .pair-layout { display: flex; flex-direction: column; margin-top: 28px; gap: 24px; }
+  .pair-title { text-align: center; align-self: center; }
+  .pair-title h1 { font-size: clamp(36px,9vw,50px); margin-bottom: 12px; }
+  .pair-title > p:last-child { font-size: 15px; }
+  .pair-items { gap: 10px; font-size: clamp(12px,3.5vw,15px); }
+  .pair-items button { align-self: start; }
+  .pair-items img { margin-bottom: 10px; }
+}
+.pair-page header .sf-link svg { transform: rotate(180deg); }

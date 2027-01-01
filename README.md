@@ -11,6 +11,10 @@ Bag Bari is a mobile storefront for a Bangladesh bag shop. Search by name or pro
 
 The screenshots show a public catalog snapshot. Listings and prices can change. For a walkthrough without placing orders, use [the demo](https://bagbari.vercel.app/demo). It has separate sample items and local storage. It previews an order and lets visitors draft a quote request in their own email app.
 
+## Shoppable pairings
+
+[Work & travel](https://bagbari.vercel.app/pair/work-travel) and [An evening out](https://bagbari.vercel.app/pair/evening) link directly to two related items. The page calculates the price and delivery from the current catalog. Adding the pair skips items already in the bag. Maintain [the two product codes per pairing](src/pairs.json) when changing the range.
+
 ## Two ways to order
 
 | WhatsApp inquiry | Cash on delivery |
