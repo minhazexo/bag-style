@@ -3,6 +3,10 @@ import { money, type Category, type Product } from "./lib";
 export type NavigateOptions = { replace?: boolean; keepScroll?: boolean };
 export type Navigate = (path: string, options?: NavigateOptions) => void;
 
+function routeBase() {
+  return typeof window !== "undefined" && /^\/demo(\/|$)/.test(window.location.pathname) ? "/demo" : "";
+}
+
 const STORE_NAME = "Bag Bari";
 const DEFAULT_IMAGE = "/favicon.png";
 const HOME_TITLE = "Bag Bari — Carry your story";
@@ -19,14 +23,14 @@ export function categoryPath(category: Category): string {
 }
 
 export function productShareUrl(product: Product, origin = window.location.origin): string {
-  return origin + productSharePath(product);
+  return origin + routeBase() + productSharePath(product);
 }
 
 /** The message a customer forwards to a friend. */
 export function productShareMessage(product: Product): string {
   return [
     "Have a look at this bag from " + STORE_NAME + ":",
-    product.name + " — " + money(product.price),
+    product.name + (product.sku ? " #" + product.sku : "") + " — " + money(product.price),
     productShareUrl(product)
   ].join("\n");
 }
@@ -37,7 +41,8 @@ export function whatsappShareUrl(message: string): string {
 }
 
 function summarize(product: Product): string {
-  const text = String(product.short_description || product.description || "").replace(/\s+/g, " ").trim();
+  const text = String(product.short_description || product.description || "").replace(/\s+/g, " ").trim()
+    .replace(/^description\s*[:\-–]?\s*/i, "").replace(/^.*?you could use[^:]*:\s*/i, "");
   return text.length > 150 ? text.slice(0, 147).trimEnd() + "…" : text;
 }
 
@@ -100,7 +105,7 @@ export function applyProductMeta(product: Product) {
   const price = money(product.price);
   const summary = summarize(product);
   applyPageMeta({
-    title: product.name + " — " + price + " | " + STORE_NAME,
+    title: product.name + (product.sku ? " #" + product.sku : "") + " — " + price + " | " + STORE_NAME,
     description: summary
       ? price + " · " + summary
       : product.name + " is " + price + " at " + STORE_NAME + ". Cash on delivery across Bangladesh.",
@@ -120,7 +125,7 @@ export function applyCategoryMeta(category: Category) {
     description: (category.description || "").replace(/\s+/g, " ").trim()
       || "Shop " + category.name + " at " + STORE_NAME + ". Cash on delivery across Bangladesh.",
     image: origin + DEFAULT_IMAGE,
-    url: origin + categoryPath(category),
+    url: origin + routeBase() + categoryPath(category),
     alt: category.name
   });
 }
@@ -132,6 +137,6 @@ export function applyHomeMeta() {
     title: HOME_TITLE,
     description: HOME_DESCRIPTION,
     image: origin + DEFAULT_IMAGE,
-    url: origin + "/"
+    url: origin + (routeBase() || "/")
   });
 }

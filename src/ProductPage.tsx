@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   type Category,
   type Product,
@@ -12,80 +12,71 @@ import {
   productSharePath,
   whatsappShareUrl,
 } from "./share";
-import { track } from "./analytics";
+import { stockLimit } from "./cart";
 import { ProductImage } from "./ProductImage";
 import { Icon } from "./Icon";
 
 type ProductPageProps = {
   product: Product;
   navigate: Navigate;
-  addToCart: (product: Product, quantity?: number) => void;
+  addToCart: (product: Product, quantity?: number, checkout?: boolean) => void;
+  openBag: () => void;
+  goBack: () => void;
+  inBag: number;
+  preview: boolean;
+  saved: boolean;
+  toggleSaved: () => void;
   settings: StoreSettings;
   cartCount: number;
   whatsappConfigured: boolean;
   productWhatsApp: (product: Product, quantity?: number) => string;
   supportWhatsApp: () => string;
-  featured?: Product | null;
+  related: Product[];
   categories: Category[];
 };
 
-const fallbackHero = "https://images.unsplash.com/photo-1548036328-c9fa89d128fa?auto=format&fit=crop&w=1500&q=88";
+const fallbackImage = "/bag-icon.svg";
 
 export default function ProductPage({
   product,
   navigate,
-  addToCart,
+  addToCart, openBag, goBack, inBag, preview, saved, toggleSaved,
   settings,
   cartCount,
   whatsappConfigured,
   productWhatsApp,
   supportWhatsApp,
-  featured,
+  related,
   categories,
 }: ProductPageProps) {
-  const [detailQty, setDetailQty] = useState(1);
+  const primary = useRef<HTMLButtonElement>(null);
+  const [showSticky, setShowSticky] = useState(false);
+  useEffect(() => {
+    if (!primary.current || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(([entry]) => setShowSticky(!entry.isIntersecting));
+    observer.observe(primary.current);
+    return () => observer.disconnect();
+  }, []);
+  const [requested, setDetailQty] = useState(1);
+  const remaining = stockLimit(product) - inBag;
+  const detailQty = Math.max(1, Math.min(requested, remaining));
+  const atLimit = remaining <= 0;
   const [imageIndex, setImageIndex] = useState(0);
   const [descriptionOpen, setDescriptionOpen] = useState(false);
   const [tab, setTab] = useState<"details" | "skills" | "specs">("details");
 
   const images = product.images || [];
-  const mainImage = images[imageIndex] || images[0] || fallbackHero;
+  const mainImage = images[imageIndex] || images[0] || fallbackImage;
   const sale = Boolean(product.compare_at_price && product.compare_at_price > product.price);
   const soldOut = product.stock_quantity === 0;
-  const descriptionText = (product.description || "").replace(/^description\s*[:\-–]?\s*/i, "").trim()
-    || "A thoughtful everyday favourite, chosen to move with you.";
+  const descriptionText = (product.description || product.short_description || "").replace(/^description\s*[:\-–]?\s*/i, "").replace(/^.*?you could use[^:]*:\s*/i, "").trim()
+    || "See the product photos and specifications for details.";
   const longDescription = descriptionText.length > 320;
   const skills = productSkills(product);
   const freeShipping = settings.free_shipping_threshold > 0;
 
-  const categoryEntry = useMemo(() => categories.find((c) => c.id === product.category_id), [categories, product.category_id]);
-
-  const goBack = useCallback(() => {
-    const path = categoryEntry ? `/c/${encodeURIComponent(categoryEntry.slug)}` : "/";
-    navigate(path);
-  }, [navigate, categoryEntry]);
-
-  const handleAddToBag = useCallback(() => {
-    if (soldOut) return;
-    addToCart(product, detailQty);
-  }, [addToCart, product, detailQty, soldOut]);
-
-  // Preload all product images so thumbnail switches are instant.
-  useEffect(() => {
-    (images || []).forEach((src) => {
-      const img = new Image();
-      img.src = src;
-    });
-  }, [images]);
-
-  useCallback(() => {
-    track("product_view", {
-      product_id: product.id,
-      product_slug: product.slug,
-      category: product.category?.name || "Uncategorised",
-      price: Number(product.price),
-    });
-  }, [product]);
+  const categoryEntry = categories.find(c => c.id === product.category_id);
+  const handleAddToBag = () => atLimit ? openBag() : addToCart(product, detailQty);
 
   return (
     <div className="sf-product-page">
@@ -96,13 +87,13 @@ export default function ProductPage({
           </button>
           <div className="sf-product-page-header-meta">
             <span className="sf-product-page-stock">
-              {soldOut ? "Out of stock" : "In stock · ready to deliver"}
+              {preview ? "Demo product" : product.sku ? "Code #" + product.sku : settings.store_name}
             </span>
             {sale ? (
               <span className="sf-product-page-sale">Sale</span>
             ) : null}
           </div>
-          <button className="sf-bag-btn" aria-label="Open bag">
+          <button className="sf-bag-btn" aria-label="Open bag" onClick={openBag}>
             <Icon name="bag" size={19} /><span>Bag</span><b>{cartCount}</b>
           </button>
         </div>
@@ -119,9 +110,8 @@ export default function ProductPage({
                   sizes="(max-width: 900px) 100vw, 40vw"
                   className="sf-product-page-main-img"
                 />
-                <span className="sf-product-page-count">
-                  {imageIndex + 1} / {images.length}
-                </span>
+                {images.length > 1 && <span className="sf-product-page-count">{imageIndex + 1} / {images.length}</span>}
+                <button className="save-item" aria-label="Save bag" aria-pressed={saved} onClick={toggleSaved}><Icon name="heart"/></button>
                 {(images.length > 1) && (
                   <div className="sf-product-page-nav">
                     <button
@@ -165,6 +155,7 @@ export default function ProductPage({
                   {categoryEntry?.name || product.category?.name || "BAG BARI"}
                 </p>
                 <h1 className="sf-product-page-name">{product.name}</h1>
+                {product.sku && <small className="sku">Product code #{product.sku}</small>}
                 <div className="sf-product-page-prices">
                   <strong className="sf-product-page-price">{money(product.price)}</strong>
                   {sale ? (
@@ -177,14 +168,14 @@ export default function ProductPage({
                   ) : null}
                 </div>
                 <span className={soldOut ? "sf-stock sf-stock-out" : "sf-stock"}>
-                  {soldOut ? "Out of stock" : "In stock · cash on delivery"}
+                  {soldOut ? "Out of stock" : preview ? "Sample only · No orders will be placed" : product.stock_quantity == null ? "Cash on delivery" : product.stock_quantity + " available · Cash on delivery"}
                 </span>
               </div>
 
               <div className="sf-product-page-actions">
                 <div className="sf-product-page-qty">
                   <button
-                    onClick={() => setDetailQty((v) => Math.max(1, v - 1))}
+                    onClick={() => setDetailQty(detailQty - 1)}
                     aria-label="Decrease quantity"
                     disabled={detailQty === 1 || soldOut}
                   >
@@ -192,41 +183,41 @@ export default function ProductPage({
                   </button>
                   <span>{detailQty}</span>
                   <button
-                    onClick={() => setDetailQty((v) => Math.min(99, v + 1))}
+                    onClick={() => setDetailQty(detailQty + 1)}
                     aria-label="Increase quantity"
-                    disabled={detailQty === 99 || soldOut}
+                    disabled={detailQty >= remaining}
                   >
                     <Icon name="plus" size={14} />
                   </button>
                 </div>
                 <button
+                  ref={primary}
                   className="sf-btn sf-product-page-add"
                   disabled={soldOut}
                   onClick={handleAddToBag}
                 >
                   <Icon name="bag" size={17} />
-                  {soldOut ? "Out of stock" : "Add to bag"}
+                  {soldOut ? "Out of stock" : atLimit ? "View bag · limit reached" : "Add to bag"}
                 </button>
-                <a
+                {whatsappConfigured && !soldOut && <a
                   className="sf-btn sf-btn-wa sf-product-page-wa"
                   data-wa="product_page"
                   href={productWhatsApp(product, detailQty) || undefined}
                   target="_blank"
                   rel="noopener noreferrer"
-                  onClick={(event) => { if (!whatsappConfigured) event.preventDefault(); }}
                 >
                   <Icon name="whatsapp" size={18} />
                   <span className="sf-wa-label">Buy on WhatsApp</span>
-                </a>
+                </a>}
               </div>
 
               <div className="sf-product-page-split">
                 <button
                   className="sf-btn sf-btn-ghost sf-product-page-buy-now"
                   disabled={soldOut}
-                  onClick={handleAddToBag}
+                  onClick={() => atLimit ? openBag() : addToCart(product, detailQty, true)}
                 >
-                  Buy now · cash on delivery
+                  {preview ? "Preview checkout" : atLimit ? "Review bag" : "Buy now · cash on delivery"}
                 </button>
                 <a
                   className="sf-btn sf-btn-share sf-product-page-share"
@@ -253,16 +244,16 @@ export default function ProductPage({
           <div className="sf-product-page-trust">
             <div className="sf-trust-item">
               <span className="sf-trust-icon"><Icon name="truck" size={18} /></span>
-              <span>{freeShipping ? "Free delivery over " + money(settings.free_shipping_threshold) : "Delivery across Bangladesh"}</span>
+              <span>{freeShipping ? "Free delivery from " + money(settings.free_shipping_threshold) : "Delivery across Bangladesh"}</span>
             </div>
             <div className="sf-trust-item">
               <span className="sf-trust-icon"><Icon name="shield" size={18} /></span>
               <span>Cash on delivery — pay on arrival</span>
             </div>
-            <div className="sf-trust-item">
+            {whatsappConfigured && <div className="sf-trust-item">
               <span className="sf-trust-icon"><Icon name="whatsapp" size={18} /></span>
-              <span>Real person on WhatsApp</span>
-            </div>
+              <span>Ask us on WhatsApp</span>
+            </div>}
           </div>
 
           <section className="sf-product-page-deep-dive">
@@ -273,12 +264,12 @@ export default function ProductPage({
               >
                 Details
               </button>
-              <button
+              {skills.length > 0 && <button
                 className={tab === "skills" ? "sf-tab active" : "sf-tab"}
                 onClick={() => setTab("skills")}
               >
-                Deep dive
-              </button>
+                Materials & care
+              </button>}
               <button
                 className={tab === "specs" ? "sf-tab active" : "sf-tab"}
                 onClick={() => setTab("specs")}
@@ -292,8 +283,8 @@ export default function ProductPage({
                 <h2 className="sf-product-page-about-title">The details</h2>
                 <div
                   className={`sf-product-page-about-copy ${descriptionOpen || !longDescription ? "is-open" : ""}`}
-                  dangerouslySetInnerHTML={{ __html: descriptionText.replace(/\n/g, "<br />") }}
-                />
+                  style={{ whiteSpace: "pre-line" }}
+                >{descriptionText}</div>
                 {longDescription && (
                   <button className="sf-readmore" onClick={() => setDescriptionOpen((open) => !open)}>
                     {descriptionOpen ? "Show less" : "Read the full description"}
@@ -328,21 +319,21 @@ export default function ProductPage({
               <dl className="sf-specs sf-product-page-specs">
                 <div><dt>Category</dt><dd>{categoryEntry?.name || product.category?.name || "Bags"}</dd></div>
                 {product.sku ? <div><dt>Product code</dt><dd>{product.sku}</dd></div> : null}
-                <div><dt>Availability</dt><dd>{soldOut ? "Out of stock" : "Ready to deliver"}</dd></div>
-                <div className="sf-spec-wide"><dt>Delivery</dt><dd>{freeShipping ? "Free delivery over " + money(settings.free_shipping_threshold) : "Delivery across Bangladesh"} · delivery charge {money(settings.shipping_fee)}</dd></div>
+                <div><dt>Availability</dt><dd>{soldOut ? "Out of stock" : product.stock_quantity == null ? "Confirm with shop" : product.stock_quantity + " available"}</dd></div>
+                <div className="sf-spec-wide"><dt>Delivery</dt><dd>{freeShipping ? "Free delivery from " + money(settings.free_shipping_threshold) : "Delivery across Bangladesh"} · delivery charge {money(settings.shipping_fee)}</dd></div>
                 <div className="sf-spec-wide"><dt>Payment</dt><dd>Cash on delivery — pay when the bag arrives</dd></div>
-                <div className="sf-spec-wide"><dt>Origin</dt><dd>{skills.find((s) => s.label === "Origin")?.value}</dd></div>
+                {product.origin && <div className="sf-spec-wide"><dt>Origin</dt><dd>{product.origin}</dd></div>}
               </dl>
             )}
           </section>
 
-          {featured && (
+          {related.length > 0 && (
             <section className="sf-product-page-related">
-              <h2 className="sf-product-page-related-title">Goes well with</h2>
+              <h2 className="sf-product-page-related-title">You might also like</h2>
               <div className="sf-product-page-related-grid">
-                {featured ? (
+                {related.map(featured => (
                   <article key={featured.id} className="sf-related-card">
-                    <ProductImage src={featured.images?.[0] || fallbackHero} alt={featured.name} loading="lazy" sizes="(max-width: 620px) 46vw, 240px" />
+                    <ProductImage src={featured.images?.[0] || fallbackImage} alt={featured.name} loading="lazy" sizes="(max-width: 620px) 46vw, 240px" />
                     <span className="sf-related-cat">{featured.category?.name || "BAG BARI"}</span>
                     <h3 className="sf-related-name">{featured.name}</h3>
                     <span className="sf-related-price">{money(featured.price)}</span>
@@ -350,14 +341,14 @@ export default function ProductPage({
                       View <Icon name="arrow" size={13} />
                     </button>
                   </article>
-                ) : null}
+                ))}
               </div>
             </section>
           )}
         </div>
       </div>
 
-      {cartCount > 0 && !soldOut && (
+      {showSticky && !atLimit && (
         <div className="sf-sticky-bag">
           <span className="sf-sticky-total">
             <strong>{money(product.price * detailQty)}</strong>

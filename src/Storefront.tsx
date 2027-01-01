@@ -9,9 +9,10 @@ import {
   getProductOrderMessage,
   getWhatsAppUrl,
   money,
-  supabase
+  supabase as client,
+  formatWhatsAppNumber
 } from "./lib";
-import { track } from "./analytics";
+import { track as capture } from "./analytics";
 import { ProductImage } from "./ProductImage";
 import { Icon } from "./Icon";
 import ProductPage from "./ProductPage";
@@ -24,19 +25,27 @@ import {
   type Navigate
 } from "./share";
 
-type CartLine = { product: Product; quantity: number };
+import { MAX_LINES, inCategory, localDigits, readLocal, restoreCart, savedIds, saveLocal, stockLimit, totals, validPhone, type CartLine } from "./cart";
+import Modal from "./Modal";
+import Studio from "./Studio";
+import Hero from "./Hero";
+
 type OrderReceipt = { id: string; order_number: string; total: number };
 
-const fallbackHero = "https://images.unsplash.com/photo-1548036328-c9fa89d128fa?auto=format&fit=crop&w=1500&q=88";
+const fallbackImage = "/bag-icon.svg";
 
 function ProductCard({
   product,
   whatsappHref,
+  saved,
+  toggleSaved,
   onOpen,
   onAdd
 }: {
   product: Product;
   whatsappHref: string;
+  saved: boolean;
+  toggleSaved: () => void;
   onOpen: (product: Product) => void;
   onAdd: (product: Product) => void;
 }) {
@@ -44,44 +53,56 @@ function ProductCard({
   const soldOut = product.stock_quantity === 0;
   return (
     <article className="sf-card">
+      <button className="save-item" aria-label={(saved ? "Unsave " : "Save ") + product.name} aria-pressed={saved} onClick={toggleSaved}><Icon name="heart" size={17}/></button>
       <button className="sf-card-media" onClick={() => onOpen(product)} aria-label={"View " + product.name}>
-        <ProductImage src={product.images?.[0] || fallbackHero} alt={product.name} loading="lazy" sizes="(max-width: 620px) 46vw, (max-width: 1100px) 31vw, 290px" />
-        {sale ? <span className="sf-badge">SALE</span> : null}
+        <ProductImage src={product.images?.[0] || fallbackImage} alt={product.name} loading="lazy" sizes="(max-width: 620px) 46vw, (max-width: 1100px) 31vw, 290px" />
+        {sale && !soldOut ? <span className="sf-badge">SALE</span> : null}
         {soldOut ? <span className="sf-badge soft">SOLD OUT</span> : null}
-        <span className="sf-quick">Quick view <Icon name="arrow" size={15} /></span>
+        <span className="sf-quick">View bag <Icon name="arrow" size={15} /></span>
       </button>
       <div className="sf-card-body">
-        <span className="sf-card-cat">{product.category?.name || "BAG BARI"}</span>
+        <span className="sf-card-cat">{product.category?.name || "BAG BARI"}{product.sku ? " · #" + product.sku : ""}</span>
         <h3 className="sf-card-name"><button onClick={() => onOpen(product)}>{product.name}</button></h3>
         <div className="sf-price-row">
           <span className="sf-price">{money(product.price)}</span>
-          {sale ? <span className="sf-price-was">{money(Number(product.compare_at_price))}</span> : null}
+          {sale && !soldOut ? <span className="sf-price-was">{money(Number(product.compare_at_price))}</span> : null}
         </div>
         <span className={soldOut ? "sf-stock out" : "sf-stock"}>
-          <span>{soldOut ? "Out of stock" : <>In stock<span className="sf-stock-cod"> · Cash on delivery</span></>}</span>
+          <span>{soldOut ? "Out of stock" : product.stock_quantity == null ? "Cash on delivery" : product.stock_quantity + " available"}</span>
         </span>
         <div className="sf-card-actions">
           <button className="sf-btn sf-add" disabled={soldOut} onClick={() => onAdd(product)}>
             <Icon name="bag" size={16} /> Add
           </button>
-          <a
+          {whatsappHref && !soldOut ? <a
             className="sf-btn sf-wa"
             data-wa="card"
             href={whatsappHref || undefined}
             target="_blank"
             rel="noopener noreferrer"
-            aria-disabled={!whatsappHref}
-            onClick={(event) => { if (!whatsappHref) event.preventDefault(); }}
           >
             <Icon name="whatsapp" size={16} /> Buy
-          </a>
+          </a> : <button className="sf-btn sf-btn-ghost" onClick={() => onOpen(product)}>Details</button>}
         </div>
       </div>
     </article>
   );
 }
 
-export default function Storefront({ navigate, initialSlug, initialCategorySlug }: { navigate: Navigate; initialSlug?: string; initialCategorySlug?: string }) {
+export default function Storefront({ navigate, initialSlug, initialCategorySlug, demo }: { navigate: Navigate; initialSlug?: string; initialCategorySlug?: string; demo: boolean }) {
+  const supabase = demo ? null : client;
+  const preview = !supabase;
+  const cartKey = preview ? "bag-demo-cart" : "bag-style-cart";
+  const savedKey = cartKey + "-saved";
+  const track: typeof capture = preview ? () => {} : capture;
+  const [studio, setStudio] = useState(false);
+  const [saved, setSaved] = useState(() => savedIds(savedKey));
+  const [onlySaved, setOnlySaved] = useState(false);
+  const [inStock, setInStock] = useState(false);
+  const [budget, setBudget] = useState(0);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const toggleSaved = (id: string) => setSaved(items => items.includes(id) ? items.filter(x => x !== id) : [...items, id]);
+  useEffect(() => saveLocal(savedKey, saved), [savedKey, saved]);
   const [products, setProducts] = useState<Product[]>(supabase ? [] : DEMO_PRODUCTS);
   const [categories, setCategories] = useState<Category[]>(supabase ? [] : DEMO_CATEGORIES);
   const [settings, setSettings] = useState<StoreSettings>(DEFAULT_SETTINGS);
@@ -90,14 +111,11 @@ export default function Storefront({ navigate, initialSlug, initialCategorySlug 
   const [activeCategory, setActiveCategory] = useState("all");
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState("featured");
-  const [cart, setCart] = useState<CartLine[]>(() => {
-    try {
-      const saved = localStorage.getItem("bag-style-cart");
-      return saved ? JSON.parse(saved) as CartLine[] : [];
-    } catch { return []; }
-  });
+  const [cart, setCart] = useState<CartLine[]>(() => preview ? restoreCart(readLocal(cartKey), DEMO_PRODUCTS) : []);
   const [cartOpen, setCartOpen] = useState(false);
-  const [selected, setSelected] = useState<Product | null>(null);
+  const selected = initialSlug
+    ? products.find(p => p.slug === initialSlug || p.id === initialSlug)
+    : undefined;
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [receipt, setReceipt] = useState<OrderReceipt | null>(null);
   const [placingOrder, setPlacingOrder] = useState(false);
@@ -106,8 +124,19 @@ export default function Storefront({ navigate, initialSlug, initialCategorySlug 
   const [pastHero, setPastHero] = useState(false);
 
   useEffect(() => {
-    localStorage.setItem("bag-style-cart", JSON.stringify(cart));
-  }, [cart]);
+    if (!loading && !loadError) saveLocal(cartKey, cart.map(({ product, quantity }) => ({ id: product.id, quantity })));
+  }, [cart, cartKey, loading, loadError]);
+
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(""), 3000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
+  useEffect(() => {
+    if (initialSlug || loading || !initialCategorySlug) return;
+    document.getElementById("collection")?.scrollIntoView({ behavior: "instant" });
+  }, [initialCategorySlug, loading, initialSlug]);
 
   // The phone sticky bar waits until the hero scrolls away so it never covers the hero buttons.
   useEffect(() => {
@@ -116,25 +145,14 @@ export default function Storefront({ navigate, initialSlug, initialCategorySlug 
     const observer = new IntersectionObserver(([entry]) => setPastHero(!entry.isIntersecting), { threshold: 0 });
     observer.observe(hero);
     return () => observer.disconnect();
-  }, []);
+  }, [selected]);
 
   // /p/<slug> links open the matching product, so a forwarded link lands on that bag.
   useEffect(() => {
-    if (loading) return;
-    const slug = (initialSlug || "").trim();
-    if (!slug) {
-      setSelected(null);
-      return;
-    }
-    const match = products.find((product) => product.slug === slug || product.id === slug);
-    if (!match) {
-      setNotice("That bag is no longer in the collection. Here is everything else we have.");
-      window.setTimeout(() => setNotice(""), 3600);
-      navigate("/", { replace: true });
-      return;
-    }
-    setSelected(match);
-  }, [initialSlug, loading, products, navigate]);
+    if (loading || loadError || !initialSlug || selected) return;
+    setNotice("That bag is no longer in the collection. Here is everything else we have.");
+    navigate("/", { replace: true });
+  }, [initialSlug, loading, loadError, selected, navigate]);
 
   // /c/<slug> opens that category; any other route shows everything.
   useEffect(() => {
@@ -147,7 +165,7 @@ export default function Storefront({ navigate, initialSlug, initialCategorySlug 
   useEffect(() => {
     if (selected) return applyProductMeta(selected);
     const activeEntry = categories.find((category) => category.id === activeCategory);
-    if (activeEntry) applyCategoryMeta(activeEntry);
+    if (activeEntry && activeCategory !== "all") applyCategoryMeta(activeEntry);
     else applyHomeMeta();
   }, [selected, activeCategory, categories]);
 
@@ -186,8 +204,12 @@ export default function Storefront({ navigate, initialSlug, initialCategorySlug 
         supabase.from("store_settings").select("key,value")
       ]);
       if (!alive) return;
-      if (productResult.error) setLoadError("We could not load the catalogue. Please refresh in a moment.");
-      else setProducts((productResult.data || []) as Product[]);
+      if (productResult.error || settingResult.error) setLoadError("We could not load the catalogue. Please refresh in a moment.");
+      else {
+        const catalogue = (productResult.data || []) as Product[];
+        setProducts(catalogue);
+        setCart(restoreCart(readLocal(cartKey), catalogue));
+      }
       if (!categoryResult.error) setCategories((categoryResult.data || []) as Category[]);
       if (!settingResult.error && settingResult.data) {
         const values: Record<string, unknown> = {};
@@ -204,31 +226,33 @@ export default function Storefront({ navigate, initialSlug, initialCategorySlug 
       }
       setLoading(false);
     }
-    void loadStore();
+    void loadStore().catch(() => {
+      if (alive) {
+        setLoading(false);
+        setLoadError("We could not load the catalogue. Please refresh in a moment.");
+      }
+    });
     return () => { alive = false; };
   }, []);
 
   const filteredProducts = useMemo(() => {
-    const query = search.trim().toLowerCase();
-    let list = products.filter((product) => {
-      const activeEntry = categories.find((category) => category.id === activeCategory);
-      // Products carry extra categories in tags, stored as names or slugs.
-      const matchesCategory = activeCategory === "all"
-        || product.category_id === activeCategory
-        || Boolean(activeEntry && (product.tags || []).some((tag) => {
-          const value = String(tag).toLowerCase();
-          return value === activeEntry.name.toLowerCase() || value === activeEntry.slug.toLowerCase();
-        }));
-      const matchesSearch = !query || [product.name, product.description, product.sku, ...(product.tags || [])]
-        .some((value) => String(value || "").toLowerCase().includes(query));
-      return matchesCategory && matchesSearch;
+    const query = localDigits(search.trim().toLowerCase());
+    const activeEntry = categories.find(category => category.id === activeCategory);
+    let list = products.filter(product => {
+      if (onlySaved && !saved.includes(product.id)) return false;
+      if (inStock && stockLimit(product) === 0) return false;
+      if (budget && product.price > budget) return false;
+      if (activeCategory !== "all" && activeEntry && !inCategory(product, activeEntry)) return false;
+      const terms = [product.name, product.description, product.short_description, product.sku,
+        product.category?.name, ...(product.tags || [])].join(" ").toLowerCase();
+      return !query || query.split(/\s+/).every(word => terms.includes(word.replace(/^#/, "")));
     });
     if (sort === "price-low") list = [...list].sort((a, b) => a.price - b.price);
     if (sort === "price-high") list = [...list].sort((a, b) => b.price - a.price);
     if (sort === "newest") list = [...list].sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")));
     if (sort === "featured") list = [...list].sort((a, b) => Number(b.featured) - Number(a.featured));
     return list;
-  }, [products, categories, activeCategory, search, sort]);
+  }, [products, categories, activeCategory, search, sort, budget, inStock, saved, onlySaved]);
 
   // Funnel: what shoppers look for, reported once typing settles, with results = 0 for dead ends.
   useEffect(() => {
@@ -237,16 +261,16 @@ export default function Storefront({ navigate, initialSlug, initialCategorySlug 
     const results = filteredProducts.length;
     const timer = window.setTimeout(() => track("search", { query, results }), 800);
     return () => window.clearTimeout(timer);
-  }, [search]);
+  }, [search, filteredProducts.length]);
 
-  const featured = products.find((product) => product.featured) || products[0];
-  const heroImage = featured?.images?.[0] || products[0]?.images?.[0] || fallbackHero;
+  const available = products.filter(p => stockLimit(p) > 0);
+  const featured = available.find(p => p.featured) || available.find(p => p.sku === "582") || available[0] || products[0];
+  const heroImage = featured?.images?.[0] || products[0]?.images?.[0] || fallbackImage;
 
   const categoryTiles = useMemo(() => categories
     .filter((category) => category.id !== "all")
     .map((category) => {
-      const matches = products.filter((product) => product.category_id === category.id
-        || (product.tags || []).some((tag) => String(tag).toLowerCase() === category.slug.toLowerCase()));
+      const matches = products.filter(product => inCategory(product, category));
       return { category, count: matches.length, image: matches[0]?.images?.[0] };
     })
     .filter((entry) => entry.count > 0)
@@ -258,78 +282,57 @@ export default function Storefront({ navigate, initialSlug, initialCategorySlug 
     : categories.filter((category) => category.id !== "all").slice(0, 3), [categoryTiles, categories]);
 
   const cartCount = cart.reduce((sum, line) => sum + line.quantity, 0);
-  const subtotal = cart.reduce((sum, line) => sum + line.product.price * line.quantity, 0);
-  const shipping = settings.free_shipping_threshold > 0 && subtotal >= settings.free_shipping_threshold ? 0 : settings.shipping_fee;
-  const total = subtotal + shipping;
-
-  const whatsappConfigured = Boolean(settings.whatsapp_number.trim());
-
-  const productWhatsApp = (product: Product, quantity = 1): string => whatsappConfigured
-    ? getWhatsAppUrl(settings.whatsapp_number, getProductOrderMessage(product, settings.store_name, quantity))
+  const { subtotal, shipping, total } = totals(cart, settings.shipping_fee, settings.free_shipping_threshold);
+  const number = formatWhatsAppNumber(settings.whatsapp_number);
+  const whatsappConfigured = validPhone(number);
+  const productWhatsApp = (product: Product, quantity = 1): string => whatsappConfigured && stockLimit(product) > 0
+    ? getWhatsAppUrl(number, getProductOrderMessage(product, settings.store_name, quantity))
     : "";
 
   const supportWhatsApp = (): string => whatsappConfigured
     ? getWhatsAppUrl(settings.whatsapp_number, "Hello " + settings.store_name + "! I have a question about a bag on your website.")
     : "";
 
-  const cartWhatsApp = (): string => {
-    if (!whatsappConfigured) return "";
-    const itemText = cart.map((line) => "- " + line.product.name + " × " + line.quantity + " — " + money(line.product.price * line.quantity)).join("\n");
-    const message = "Hello " + settings.store_name + "! I'd like to order:\n\n" + itemText +
-      "\n\nSubtotal: " + money(subtotal) + "\nPlease confirm availability, delivery charge and the next steps. Thank you!";
-    return getWhatsAppUrl(settings.whatsapp_number, message);
-  };
+  const orderMessage = [
+    "Hello " + settings.store_name + "! I'd like to order:",
+    ...cart.map(({ product, quantity }) => product.name + (product.sku ? " (#" + product.sku + ")" : "") +
+      " × " + quantity + " — " + money(product.price * quantity)),
+    "Subtotal: " + money(subtotal),
+    "Delivery: " + (shipping ? money(shipping) : "Free"),
+    "Total: " + money(total),
+    "Please confirm availability and delivery. Thank you!"
+  ].join("\n");
+  const cartWhatsApp = () => getWhatsAppUrl(number, orderMessage);
 
   const updateQuantity = (productId: string, difference: number) => {
-    setCart((current) => current
-      .map((line) => line.product.id === productId ? { ...line, quantity: Math.max(0, Math.min(99, line.quantity + difference)) } : line)
-      .filter((line) => line.quantity > 0));
+    setCart(current => current
+      .map(line => line.product.id === productId
+        ? { ...line, quantity: Math.min(stockLimit(line.product), line.quantity + difference) }
+        : line)
+      .filter(line => line.quantity > 0));
   };
 
-  const addToCart = (product: Product, quantity = 1) => {
-    if (product.stock_quantity === 0) {
-      setNotice("This item is currently out of stock.");
-      window.setTimeout(() => setNotice(""), 2800);
+  const addToCart = (product: Product, quantity = 1, checkout = false) => {
+    const found = cart.find(line => line.product.id === product.id);
+    if (!found && cart.length >= MAX_LINES) {
+      setNotice("Your bag can hold up to 30 different products.");
       return;
     }
-    setCart((current) => {
-      const found = current.find((line) => line.product.id === product.id);
-      return found
-        ? current.map((line) => line.product.id === product.id ? { ...line, quantity: line.quantity + quantity } : line)
-        : [...current, { product, quantity }];
-    });
-    track("add_to_bag", {
-      product_id: product.id,
-      product_slug: product.slug,
-      price: Number(product.price),
-      quantity,
-      cart_size: cartCount + quantity
-    });
-    setNotice(product.name + " added to your bag.");
-    window.setTimeout(() => setNotice(""), 2500);
-  };
-
-  const startWhatsAppOrder = (lines: CartLine[]) => {
-    if (!whatsappConfigured) {
-      setNotice("WhatsApp ordering is not configured yet. Please contact the store.");
-      window.setTimeout(() => setNotice(""), 3500);
+    if ((found?.quantity ?? 0) + quantity > stockLimit(product)) {
+      setNotice("Your bag already contains the maximum available quantity.");
       return;
     }
-    track("whatsapp_click", {
-      source: "cart_drawer",
-      item_count: lines.reduce((sum, line) => sum + line.quantity, 0)
-    });
-    const itemText = lines.map((line) => "- " + line.product.name + " × " + line.quantity + " — " + money(line.product.price * line.quantity)).join("\n");
-    const amount = lines.reduce((sum, line) => sum + line.product.price * line.quantity, 0);
-    const message = "Hello " + settings.store_name + "! I'd like to place an order:\n\n" + itemText +
-      "\n\nSubtotal: " + money(amount) + "\nPlease confirm availability, delivery fee and the next steps. Thank you!";
-    window.open(getWhatsAppUrl(settings.whatsapp_number, message), "_blank", "noopener,noreferrer");
+    setCart(current => found
+      ? current.map(line => line.product.id === product.id ? { ...line, quantity: line.quantity + quantity } : line)
+      : [...current, { product, quantity }]);
+    track("add_to_bag", { product_id: product.id, product_slug: product.slug, price: Number(product.price), quantity, cart_size: cartCount + quantity });
+    if (checkout) openCheckout();
+    else if (selected) setCartOpen(true);
+    else setNotice(product.name + " added to your bag.");
   };
 
   const openProduct = (product: Product) => {
-    const path = productSharePath(product);
-    if (window.location.pathname === path) setSelected(product);
-    else navigate(path);
+    navigate(productSharePath(product));
   };
 
   const openCheckout = () => {
@@ -341,6 +344,7 @@ export default function Storefront({ navigate, initialSlug, initialCategorySlug 
 
   const placeOrder = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (placingOrder) return;
     setCheckoutError("");
     if (!supabase) {
       setCheckoutError("Connect your Supabase project and import the real catalogue before placing live orders.");
@@ -351,18 +355,34 @@ export default function Storefront({ navigate, initialSlug, initialCategorySlug 
       return;
     }
     const form = new FormData(event.currentTarget);
+    const phone = localDigits(String(form.get("phone") || "").trim());
+    if (!validPhone(phone)) {
+      setCheckoutError("Enter a phone number with 8 to 15 digits.");
+      return;
+    }
+    if (String(form.get("name")).trim().length < 2 || String(form.get("address")).trim().length < 8) {
+      setCheckoutError("Enter your name and complete delivery address.");
+      return;
+    }
     setPlacingOrder(true);
     try {
       const { data, error } = await supabase.rpc("create_customer_order", {
         p_customer_name: String(form.get("name") || ""),
-        p_customer_phone: String(form.get("phone") || ""),
+        p_customer_phone: phone,
         p_customer_address: String(form.get("address") || ""),
         p_customer_note: String(form.get("note") || ""),
         p_items: cart.map((line) => ({ product_id: line.product.id, quantity: line.quantity }))
       });
       if (error) throw error;
       const placed = data as OrderReceipt;
+      if (!placed?.order_number) throw new Error("Please contact the shop to confirm your order.");
       setReceipt(placed);
+      setProducts(items => items.map(product => {
+        const line = cart.find(entry => entry.product.id === product.id);
+        return line && product.stock_quantity != null
+          ? { ...product, stock_quantity: Math.max(0, product.stock_quantity - line.quantity) }
+          : product;
+      }));
       track("checkout_submitted", {
         order_number: placed.order_number,
         total: Number(placed.total),
@@ -370,7 +390,10 @@ export default function Storefront({ navigate, initialSlug, initialCategorySlug 
       });
       setCart([]);
     } catch (error) {
-      setCheckoutError(error instanceof Error ? error.message : "Could not place your order. Please try again.");
+      const reason = error && typeof error === "object" && "message" in error ? String(error.message) : "";
+      setCheckoutError(/not enough stock|no longer available/i.test(reason)
+        ? "Availability has changed. Refresh the page to update your bag before ordering."
+        : "We couldn’t confirm the order. Check with the shop before trying again to avoid a duplicate.");
     } finally {
       setPlacingOrder(false);
     }
@@ -379,9 +402,10 @@ export default function Storefront({ navigate, initialSlug, initialCategorySlug 
   const goToCollection = (categoryId = "all") => {
     const picked = categories.find((category) => category.id === categoryId);
     setActiveCategory(categoryId);
-    const nextPath = picked ? categoryPath(picked) : "/";
-    if (window.location.pathname !== nextPath) navigate(nextPath, { keepScroll: true });
-    document.getElementById("collection")?.scrollIntoView({ behavior: "smooth" });
+    const nextPath = picked && categoryId !== "all" ? categoryPath(picked) : "/";
+    navigate(nextPath, { keepScroll: true });
+    setMenuOpen(false);
+    requestAnimationFrame(() => document.getElementById("collection")?.scrollIntoView({ behavior: "smooth" }));
   };
 
   // Funnel: narrowing the grid, so "shop all" links stay untracked.
@@ -391,55 +415,73 @@ export default function Storefront({ navigate, initialSlug, initialCategorySlug 
   };
 
   const freeDeliveryNote = settings.free_shipping_threshold > 0
-    ? "Free delivery over " + money(settings.free_shipping_threshold)
+    ? "Free delivery from " + money(settings.free_shipping_threshold)
     : "Delivery across Bangladesh";
 
   // The phone bar only earns its space once there is a bag to check out and the hero is gone.
   const showStickyBar = pastHero && cartCount > 0;
 
-  // When a product is selected, render the dedicated product page instead of the store shell.
-  if (selected) {
-    return (
-      <div className="store-shell sf-product-page-shell">
+  const clearFilters = () => {
+    setBudget(0);
+    setSearch("");
+    setOnlySaved(false);
+    setInStock(false);
+    goToCollection();
+  };
+  const showSaved = () => {
+    clearFilters();
+    setOnlySaved(!onlySaved);
+  };
+
+  return (
+    <div className={selected ? "store-shell sf-product-page-shell" : showStickyBar ? "store-shell is-past-hero" : "store-shell"}>
+      {preview && <div className="demo-banner">
+        <span>Demo store · Sample products</span>
+        <button onClick={() => setStudio(true)}>Get a store like this <Icon name="arrow" size={15}/></button>
+      </div>}
+      {studio && <Studio close={() => setStudio(false)} />}
+      {selected ? (
         <ProductPage
+          key={selected.id}
           product={selected}
           navigate={navigate}
-          addToCart={(p, q) => { addToCart(p, q); setCartOpen(true); }}
+          addToCart={addToCart}
+          openBag={() => setCartOpen(true)}
+          goBack={() => goToCollection(activeCategory)}
+          inBag={cart.find(line => line.product.id === selected.id)?.quantity ?? 0}
+          preview={preview}
+          saved={saved.includes(selected.id)}
+          toggleSaved={() => toggleSaved(selected.id)}
           settings={settings}
           cartCount={cartCount}
           whatsappConfigured={whatsappConfigured}
           productWhatsApp={productWhatsApp}
           supportWhatsApp={supportWhatsApp}
-          featured={featured}
+          related={available.filter(p => p.id !== selected.id).sort((a, b) =>
+            Number(b.category_id === selected.category_id) - Number(a.category_id === selected.category_id)).slice(0, 4)}
           categories={categories}
         />
-      </div>
-    );
-  }
-
-  return (
-    <div className={showStickyBar ? "store-shell is-past-hero" : "store-shell"}>
-      <div className="sf-announce">
+      ) : <>
+      {!preview && <div className="sf-announce">
         <div className="sf-wrap">
-          <span>{settings.announcement}</span>
+          <span>{settings.announcement === DEFAULT_SETTINGS.announcement ? freeDeliveryNote : settings.announcement}</span>
           <span className="sf-announce-links">
             <span>Cash on delivery available</span>
-            {whatsappConfigured ? <a data-wa="announcement" href={supportWhatsApp()} target="_blank" rel="noreferrer">WhatsApp {settings.whatsapp_number} ↗</a> : null}
+            {whatsappConfigured ? <a data-wa="announcement" href={supportWhatsApp()} target="_blank" rel="noreferrer">WhatsApp {settings.whatsapp_number}</a> : null}
           </span>
         </div>
-      </div>
+      </div>}
 
       <header className="sf-header">
         <div className="sf-wrap sf-header-inner">
-          <button className="sf-icon-btn sf-menu-btn" aria-label="Shop the collection" onClick={() => goToCollection()}>
+          <button className="sf-icon-btn sf-menu-btn" aria-label="Open menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}>
             <Icon name="menu" size={19} />
           </button>
           <button className="sf-logo" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}>
-            <img className="sf-logo-mark" src="/favicon/web-app-manifest-192x192.png" alt="" width={54} height={54} />
-            <span className="sf-logo-text">{settings.store_name}<small>THE EVERYDAY EDIT</small></span>
+            <span className="sf-logo-text">{settings.store_name}</span>
           </button>
           <nav className="sf-nav">
-            <button onClick={() => goToCollection()}>All bags</button>
+            <button onClick={clearFilters}>All bags</button>
             {navCategories.map((category) => (
               <button key={category.id} onClick={() => goToCollection(category.id)}>{category.name}</button>
             ))}
@@ -460,57 +502,35 @@ export default function Storefront({ navigate, initialSlug, initialCategorySlug 
                 <Icon name="whatsapp" size={20} />
               </a>
             ) : null}
+            <button className="sf-icon-btn saved-toggle" onClick={showSaved} aria-pressed={onlySaved} aria-label="Saved bags">
+              <Icon name="heart" size={20}/>{saved.length > 0 && <b>{saved.length}</b>}
+            </button>
             <button className="sf-bag-btn" onClick={() => setCartOpen(true)} aria-label="Open bag">
               <Icon name="bag" size={19} /><span>Bag</span><b>{cartCount}</b>
             </button>
-            <button className="sf-admin-link" onClick={() => navigate("/admin")}>Admin</button>
           </div>
         </div>
       </header>
-
+      {menuOpen && <Modal label="Shop menu" drawer onClose={() => setMenuOpen(false)}>
+        <nav className="sf-drawer shop-menu">
+          <div className="sf-drawer-head"><h3>Shop bags</h3><button className="sf-close" aria-label="Close menu" onClick={() => setMenuOpen(false)}><Icon name="close"/></button></div>
+          <button onClick={clearFilters}>All bags</button>
+          {categories.filter(c => c.id !== "all").map(c => <button key={c.id} onClick={() => { setSearch(""); setOnlySaved(false); goToCollection(c.id); }}>{c.name}<Icon name="arrow" size={16}/></button>)}
+          <button onClick={showSaved}>Saved bags ({saved.length})</button>
+          <button onClick={() => { setMenuOpen(false); document.getElementById("our-story")?.scrollIntoView(); }}>Our story</button>
+        </nav>
+      </Modal>}
       <main>
-        <section className="sf-hero">
-          <div className="sf-wrap sf-hero-grid">
-            <div className="sf-hero-copy">
-              <p className="sf-eyebrow">THE BAG BARI COLLECTION</p>
-              <h1>{settings.hero_title}</h1>
-              <p className="sf-hero-sub">{settings.hero_subtitle}</p>
-              <div className="sf-hero-actions">
-                <button className="sf-btn" onClick={() => goToCollection()}>Shop the collection <Icon name="arrow" size={17} /></button>
-                {whatsappConfigured ? (
-                  <a className="sf-btn sf-btn-wa" data-wa="hero" href={supportWhatsApp()} target="_blank" rel="noreferrer">
-                    <Icon name="whatsapp" size={18} /> Order on WhatsApp
-                  </a>
-                ) : null}
-              </div>
-              <ul className="sf-hero-trust">
-                <li><Icon name="truck" size={17} /> {freeDeliveryNote}</li>
-                <li><Icon name="shield" size={17} /> Cash on delivery</li>
-                <li><Icon name="whatsapp" size={17} /> Real person on WhatsApp</li>
-              </ul>
-            </div>
-            <div className="sf-hero-media">
-              <ProductImage src={heroImage} alt={featured?.name || "Bag Bari handbag"} fetchPriority="high" sizes="(max-width: 900px) 100vw, 46vw" />
-              <span className="sf-hero-stat">{products.length || 0}+ styles in stock</span>
-              {featured ? (
-                <button className="sf-hero-badge" onClick={() => openProduct(featured)}>
-                  <small>Featured piece</small>
-                  <strong>{featured.name} · {money(featured.price)}</strong>
-                </button>
-              ) : null}
-            </div>
+        <Hero settings={settings} products={available} preview={preview}
+          shop={clearFilters} open={openProduct} support={supportWhatsApp()} loading={loading}/>
+        <section className="sf-trust" aria-label="Shopping information">
+          <div className="sf-wrap benefit-row">
+            <span><Icon name="truck" size={20}/>{freeDeliveryNote}</span>
+            <span><Icon name="shield" size={19}/>Cash on delivery</span>
+            {whatsappConfigured ? <a data-wa="benefits" href={supportWhatsApp()} target="_blank" rel="noreferrer"><Icon name="whatsapp" size={19}/>WhatsApp support</a> :
+              <button onClick={showSaved}><Icon name="heart" size={18}/>Saved bags</button>}
           </div>
         </section>
-
-        <section className="sf-trust" aria-label="Why shop with us">
-          <div className="sf-wrap sf-trust-grid">
-            <div className="sf-trust-item"><span className="sf-trust-icon"><Icon name="truck" size={20} /></span><span><strong>{freeDeliveryNote}</strong><small>Nationwide courier delivery</small></span></div>
-            <div className="sf-trust-item"><span className="sf-trust-icon"><Icon name="shield" size={20} /></span><span><strong>Pay when it arrives</strong><small>Cash on delivery, no prepayment</small></span></div>
-            <div className="sf-trust-item"><span className="sf-trust-icon"><Icon name="whatsapp" size={20} /></span><span><strong>Order on WhatsApp</strong><small>Talk to us before you buy</small></span></div>
-            <div className="sf-trust-item"><span className="sf-trust-icon"><Icon name="star" size={20} /></span><span><strong>Chosen with care</strong><small>Quality checked before dispatch</small></span></div>
-          </div>
-        </section>
-
         {categoryTiles.length ? (
           <section className="sf-section">
             <div className="sf-wrap">
@@ -518,9 +538,9 @@ export default function Storefront({ navigate, initialSlug, initialCategorySlug 
                 <div>
                   <p className="sf-eyebrow">FIND YOUR FIT</p>
                   <h2>Shop by <em>category</em></h2>
-                  <p className="sf-section-sub">Every style in the store, sorted so you can find yours faster.</p>
+
                 </div>
-                <button className="sf-link" onClick={() => goToCollection()}>Shop all bags <Icon name="arrow" size={15} /></button>
+                <button className="sf-link" onClick={clearFilters}>Shop all bags <Icon name="arrow" size={15} /></button>
               </div>
               <div className="sf-tiles">
                 {categoryTiles.map(({ category, count, image }) => (
@@ -543,9 +563,20 @@ export default function Storefront({ navigate, initialSlug, initialCategorySlug 
             <div className="sf-section-head">
               <div>
                 <p className="sf-eyebrow">THE COLLECTION</p>
-                <h2>Find your <em>new favourite</em></h2>
-                <p className="sf-section-sub">{filteredProducts.length} {filteredProducts.length === 1 ? "piece" : "pieces"} ready to order · cash on delivery available</p>
+                <h2>{onlySaved ? "Saved bags" : <>Find your <em>new favourite</em></>}</h2>
+                <p className="sf-section-sub" aria-live="polite">{loading ? "Loading…" : filteredProducts.length + (filteredProducts.length === 1 ? " bag" : " bags")}</p>
               </div>
+              <button className="sf-link" onClick={clearFilters}>Clear filters</button>
+            </div>
+            <div className="shop-filters">
+              <label className="sf-search"><Icon name="search" size={17}/>
+                <input type="search" value={search} placeholder="Search by name or product code" aria-label="Search collection" onChange={e => setSearch(e.target.value)}/>
+              </label>
+              <label className="sf-sort"><select value={budget} aria-label="Maximum price" onChange={e => setBudget(Number(e.target.value))}>
+                <option value={0}>Any price</option>
+                {[1000,1500,2000,2500,3000].map(n => <option key={n} value={n}>Up to {money(n)}</option>)}
+              </select></label>
+              <label className="stock-toggle"><input type="checkbox" checked={inStock} onChange={e => setInStock(e.target.checked)}/>Hide sold out</label>
             </div>
             <div className="sf-toolbar">
               <div className="sf-chips">
@@ -567,11 +598,11 @@ export default function Storefront({ navigate, initialSlug, initialCategorySlug 
             {loading ? (
               <div className="sf-loading">{[1, 2, 3, 4].map((item) => <div className="sf-skel" key={item}><span /><i /><i /></div>)}</div>
             ) : null}
-            {!loading && filteredProducts.length === 0 ? (
+            {!loading && !loadError && filteredProducts.length === 0 ? (
               <div className="sf-empty">
-                <h3>No bags match that search.</h3>
-                <p>Try a different word or browse the full collection.</p>
-                <button className="sf-btn sf-btn-ghost" onClick={() => { setSearch(""); setActiveCategory("all"); }}>Clear filters</button>
+                <h3>{onlySaved ? "No saved bags here yet." : "No bags match your filters."}</h3>
+                <p>{onlySaved ? "Tap the heart on a bag to save it on this device." : "Try a different word or browse the full collection."}</p>
+                <button className="sf-btn sf-btn-ghost" onClick={clearFilters}>See all bags</button>
               </div>
             ) : null}
             {!loading && filteredProducts.length > 0 ? (
@@ -581,6 +612,8 @@ export default function Storefront({ navigate, initialSlug, initialCategorySlug 
                     key={product.id}
                     product={product}
                     whatsappHref={productWhatsApp(product)}
+                    saved={saved.includes(product.id)}
+                    toggleSaved={() => toggleSaved(product.id)}
                     onOpen={openProduct}
                     onAdd={addToCart}
                   />
@@ -589,20 +622,6 @@ export default function Storefront({ navigate, initialSlug, initialCategorySlug 
             ) : null}
           </div>
         </section>
-
-        {featured ? (
-          <section className="sf-band">
-            <div className="sf-band-media"><ProductImage src={featured.images?.[0] || heroImage} alt={featured.name} loading="lazy" sizes="(max-width: 900px) 100vw, 48vw" /></div>
-            <div className="sf-band-copy">
-              <p className="sf-eyebrow">A LITTLE MORE YOU</p>
-              <h2>Everyday things.<br /><em>Extraordinary feeling.</em></h2>
-              <p>Made for the plans you make, the places you find, and the moments in between. Pick the piece that feels like you.</p>
-              <button className="sf-btn sf-btn-wa" onClick={() => openProduct(featured)}>
-                View this piece <Icon name="arrow" size={17} />
-              </button>
-            </div>
-          </section>
-        ) : null}
 
         <section id="our-story" className="sf-section">
           <div className="sf-wrap sf-story">
@@ -618,7 +637,7 @@ export default function Storefront({ navigate, initialSlug, initialCategorySlug 
           </div>
         </section>
 
-        <section className="sf-section tight sf-contact">
+        {whatsappConfigured && <section className="sf-section tight sf-contact">
           <div className="sf-wrap sf-contact-inner">
             <div>
               <p className="sf-eyebrow">NEED A HAND?</p>
@@ -631,14 +650,14 @@ export default function Storefront({ navigate, initialSlug, initialCategorySlug 
                   <a className="sf-btn sf-btn-wa" href={supportWhatsApp()} target="_blank" rel="noreferrer">
                     <Icon name="whatsapp" size={18} /> Chat with us
                   </a>
-                  <a className="sf-btn sf-btn-ghost" href={"tel:+" + settings.whatsapp_number.replace(/\D/g, "")}>{settings.whatsapp_number}</a>
+                  <a className="sf-btn sf-btn-ghost" href={"tel:+" + number}>{settings.whatsapp_number}</a>
                 </>
               ) : (
                 <button className="sf-btn" onClick={() => goToCollection()}>Browse the collection</button>
               )}
             </div>
           </div>
-        </section>
+        </section>}
       </main>
 
       <footer className="sf-footer">
@@ -653,7 +672,7 @@ export default function Storefront({ navigate, initialSlug, initialCategorySlug 
             </div>
             <div className="sf-footer-col">
               <strong>Shop</strong>
-              <button onClick={() => goToCollection()}>All bags</button>
+              <button onClick={clearFilters}>All bags</button>
               {navCategories.slice(0, 2).map((category) => <button key={category.id} onClick={() => goToCollection(category.id)}>{category.name}</button>)}
               <a href="#our-story">Our story</a>
             </div>
@@ -661,7 +680,7 @@ export default function Storefront({ navigate, initialSlug, initialCategorySlug 
               <strong>Contact</strong>
               {whatsappConfigured ? <a data-wa="footer" href={supportWhatsApp()} target="_blank" rel="noreferrer">WhatsApp {settings.whatsapp_number}</a> : null}
               <span style={{ color: "#b0a48c", fontSize: 13 }}>Cash on delivery</span>
-              <button onClick={() => navigate("/admin")}>Store admin</button>
+              {preview ? <button onClick={() => setStudio(true)}>Request a store quote</button> : <button onClick={() => navigate("/admin")}>Store admin</button>}
             </div>
           </div>
           <div className="sf-footer-bottom">
@@ -671,8 +690,6 @@ export default function Storefront({ navigate, initialSlug, initialCategorySlug 
         </div>
       </footer>
 
-      {notice ? <div className="sf-toast"><Icon name="check" size={17} />{notice}</div> : null}
-
       {showStickyBar ? (
         <div className="sf-sticky">
           <span className="sf-sticky-total">
@@ -680,20 +697,16 @@ export default function Storefront({ navigate, initialSlug, initialCategorySlug 
             <small>{cartCount ? cartCount + (cartCount === 1 ? " item in bag" : " items in bag") : "No items yet"}</small>
           </span>
           <button className="sf-btn sf-btn-ghost" onClick={() => setCartOpen(true)}>View bag</button>
-          <a
-            className="sf-btn sf-btn-wa"
-            data-wa="sticky_bar"
-            href={cart.length ? cartWhatsApp() : (featured ? productWhatsApp(featured) : undefined)}
-            target="_blank"
-            rel="noreferrer"
-          >
+          {whatsappConfigured && <a className="sf-btn sf-btn-wa" data-wa="sticky_bar" href={cartWhatsApp()} target="_blank" rel="noreferrer">
             <Icon name="whatsapp" size={17} /> WhatsApp
-          </a>
+          </a>}
         </div>
       ) : null}
+      </>}
 
+      {notice && !cartOpen && !checkoutOpen && <div className="sf-toast" role="status">{notice}</div>}
       {cartOpen ? (
-        <div className="sf-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) setCartOpen(false); }}>
+        <Modal label="Your bag" drawer onClose={() => setCartOpen(false)}>
           <aside className="sf-drawer" aria-label="Your bag">
             <div className="sf-drawer-head">
               <div><p className="sf-eyebrow">YOUR SELECTION</p><h3>Your bag <span>({cartCount})</span></h3></div>
@@ -702,22 +715,22 @@ export default function Storefront({ navigate, initialSlug, initialCategorySlug 
             {cart.length === 0 ? (
               <div className="sf-empty" style={{ flex: 1, display: "grid", placeContent: "center" }}>
                 <h3>Your bag is empty.</h3>
-                <p>Add a piece you love — or ask us on WhatsApp.</p>
-                <button className="sf-btn" onClick={() => { setCartOpen(false); goToCollection(); }}>Browse the collection</button>
+                <p>Add a piece you love to get started.</p>
+                <button className="sf-btn" onClick={() => { setCartOpen(false); goToCollection(activeCategory); }}>Browse the collection</button>
               </div>
             ) : (
               <>
                 <div className="sf-cart-lines">
                   {cart.map((line) => (
                     <div className="sf-cart-line" key={line.product.id}>
-                      <ProductImage src={line.product.images?.[0] || heroImage} alt={line.product.name} sizes="84px" />
+                      <ProductImage src={line.product.images?.[0] || fallbackImage} alt={line.product.name} sizes="84px" />
                       <div className="sf-cart-info">
-                        <strong>{line.product.name}</strong>
+                        <strong>{line.product.name}{line.product.sku && " · #" + line.product.sku}</strong>
                         <span>{money(line.product.price)}</span>
                         <div className="sf-qty">
                           <button onClick={() => updateQuantity(line.product.id, -1)} aria-label="Decrease quantity"><Icon name="minus" size={13} /></button>
                           <span>{line.quantity}</span>
-                          <button onClick={() => updateQuantity(line.product.id, 1)} aria-label="Increase quantity"><Icon name="plus" size={13} /></button>
+                          <button disabled={line.quantity >= stockLimit(line.product)} onClick={() => updateQuantity(line.product.id, 1)} aria-label="Increase quantity"><Icon name="plus" size={13} /></button>
                         </div>
                       </div>
                       <button className="sf-remove" onClick={() => setCart((current) => current.filter((item) => item.product.id !== line.product.id))} aria-label="Remove item"><Icon name="trash" size={17} /></button>
@@ -726,31 +739,37 @@ export default function Storefront({ navigate, initialSlug, initialCategorySlug 
                 </div>
                 <div className="sf-drawer-foot">
                   {settings.free_shipping_threshold > 0 ? (
-                    <p className="sf-ship-hint">{subtotal >= settings.free_shipping_threshold ? "You've unlocked free delivery." : "Add " + money(settings.free_shipping_threshold - subtotal) + " more for free delivery."}</p>
+                    <div className="sf-ship-hint"><progress aria-label="Free delivery progress" value={Math.min(subtotal, settings.free_shipping_threshold)} max={settings.free_shipping_threshold}/>{subtotal >= settings.free_shipping_threshold ? "You've unlocked free delivery." : "Add " + money(settings.free_shipping_threshold - subtotal) + " more for free delivery."}</div>
                   ) : null}
                   <div className="sf-sum-row"><span>Subtotal</span><strong>{money(subtotal)}</strong></div>
                   <div className="sf-sum-row"><span>Delivery</span><strong>{shipping === 0 ? "FREE" : money(shipping)}</strong></div>
                   <div className="sf-sum-row total"><span>Total</span><span>{money(total)}</span></div>
-                  <button className="sf-btn sf-btn-block" onClick={openCheckout}>Continue to checkout <Icon name="arrow" size={17} /></button>
-                  <button className="sf-btn sf-btn-wa sf-btn-block" onClick={() => startWhatsAppOrder(cart)}>
+                  <button className="sf-btn sf-btn-block" onClick={openCheckout}>{preview ? "Preview checkout" : "Continue to checkout"} <Icon name="arrow" size={17} /></button>
+                  {whatsappConfigured && <a className="sf-btn sf-btn-wa sf-btn-block" data-wa="cart_drawer" href={cartWhatsApp()} target="_blank" rel="noreferrer">
                     <Icon name="whatsapp" size={18} /> Order on WhatsApp
-                  </button>
-                  <small className="sf-secure"><Icon name="shield" size={14} /> Your details stay private.</small>
+                  </a>}
+                  <small className="sf-secure"><Icon name="shield" size={14} /> {preview ? "Demo only · No real order" : "Cash on delivery"}</small>
                 </div>
               </>
             )}
           </aside>
-        </div>
+        </Modal>
       ) : null}
 
       {checkoutOpen ? (
-        <div className="sf-modal-layer" onMouseDown={(event) => { if (event.target === event.currentTarget && !placingOrder) setCheckoutOpen(false); }}>
+        <Modal label="Checkout" busy={placingOrder} onClose={() => setCheckoutOpen(false)}>
           <div className="sf-checkout">
             <div className="sf-checkout-head">
-              <div><p className="sf-eyebrow">ALMOST YOURS</p><h2>{receipt ? "Order received." : "Delivery details"}</h2></div>
-              <button className="sf-close" onClick={() => setCheckoutOpen(false)} aria-label="Close checkout"><Icon name="close" /></button>
+              <div><p className="sf-eyebrow">ALMOST YOURS</p><h2>{receipt ? "Order received." : preview ? "Checkout preview" : "Delivery details"}</h2></div>
+              <button className="sf-close" disabled={placingOrder} onClick={() => setCheckoutOpen(false)} aria-label="Close checkout"><Icon name="close" /></button>
             </div>
-            {receipt ? (
+            {preview ? (
+              <div className="sample-order">
+                <p>This demo creates a WhatsApp draft. No order or message will be sent.</p>
+                <pre>{orderMessage}</pre>
+                <button className="sf-btn" onClick={() => { setCheckoutOpen(false); setStudio(true); }}>Get a store like this <Icon name="arrow" size={16}/></button>
+              </div>
+            ) : receipt ? (
               <div className="sf-success">
                 <span className="sf-success-mark"><Icon name="check" size={34} /></span>
                 <h3>It's in our hands now.</h3>
@@ -760,16 +779,16 @@ export default function Storefront({ navigate, initialSlug, initialCategorySlug 
                   <strong>{receipt.order_number}</strong>
                   <div className="sf-receipt-total"><span>Order total</span><strong>{money(Number(receipt.total))}</strong></div>
                 </div>
-                <button className="sf-btn sf-btn-block" onClick={() => { setReceipt(null); setCheckoutOpen(false); }}>Back to the collection <Icon name="arrow" size={17} /></button>
+                <button className="sf-btn sf-btn-block" onClick={() => { setReceipt(null); setCheckoutOpen(false); clearFilters(); }}>Back to the collection <Icon name="arrow" size={17} /></button>
               </div>
             ) : (
               <div className="sf-checkout-grid">
                 <form className="sf-form" onSubmit={placeOrder}>
-                  <label>Full name<input name="name" required minLength={2} maxLength={120} placeholder="Your name" /></label>
-                  <label>Phone number<input name="phone" required minLength={8} maxLength={30} inputMode="tel" placeholder="01XXXXXXXXX" /></label>
-                  <label>Delivery address<textarea name="address" required minLength={8} maxLength={600} rows={3} placeholder="House, road, area, district" /></label>
-                  <label>Order note <span className="sf-label-note">OPTIONAL</span><textarea name="note" rows={2} placeholder="Any delivery instructions?" /></label>
-                  {checkoutError ? <div className="sf-alert">{checkoutError}</div> : null}
+                  <label>Full name<input autoComplete="name" name="name" required minLength={2} maxLength={120} placeholder="Your name" /></label>
+                  <label>Phone number<input type="tel" autoComplete="tel" name="phone" required minLength={8} maxLength={30} inputMode="tel" placeholder="01XXXXXXXXX" /></label>
+                  <label>Delivery address<textarea autoComplete="street-address" name="address" required minLength={8} maxLength={600} rows={3} placeholder="House, road, area, district" /></label>
+                  <label>Order note <span className="sf-label-note">OPTIONAL</span><textarea maxLength={500} name="note" rows={2} placeholder="Any delivery instructions?" /></label>
+                  {checkoutError ? <div className="sf-alert" role="alert">{checkoutError}</div> : null}
                   <button className="sf-btn sf-btn-block" disabled={placingOrder || cart.length === 0}>
                     {placingOrder ? "Placing your order…" : "Confirm order · " + money(total)} <Icon name="arrow" size={17} />
                   </button>
@@ -779,8 +798,8 @@ export default function Storefront({ navigate, initialSlug, initialCategorySlug 
                   <h3>Your bag</h3>
                   {cart.map((line) => (
                     <div className="sf-sum-item" key={line.product.id}>
-                      <ProductImage src={line.product.images?.[0] || heroImage} alt="" sizes="52px" />
-                      <div><strong>{line.product.name}</strong><small>Qty {line.quantity}</small></div>
+                      <ProductImage src={line.product.images?.[0] || fallbackImage} alt="" sizes="52px" />
+                      <div><strong>{line.product.name}{line.product.sku && " · #" + line.product.sku}</strong><small>Qty {line.quantity}</small></div>
                       <b>{money(line.product.price * line.quantity)}</b>
                     </div>
                   ))}
@@ -796,14 +815,7 @@ export default function Storefront({ navigate, initialSlug, initialCategorySlug 
               </div>
             )}
           </div>
-        </div>
-      ) : null}
-
-      {!supabase ? (
-        <div className="sf-alert" style={{ margin: 16 }}>
-          <strong>Preview mode.</strong> Connect Supabase and import the real catalogue to enable live orders.
-          <button className="sf-link" style={{ marginLeft: 10 }} onClick={() => navigate("/admin")}>Admin setup</button>
-        </div>
+        </Modal>
       ) : null}
     </div>
   );

@@ -50,7 +50,7 @@ const siteUrl = (
   || ""
 ).replace(/\/+$/, "");
 
-const taka = new Intl.NumberFormat("en-BD", { style: "currency", currency: "BDT", maximumFractionDigits: 0 });
+const taka = new Intl.NumberFormat("en-BD", { style: "currency", currency: "BDT", minimumFractionDigits: 0, maximumFractionDigits: 2 });
 const money = (value) => taka.format(Number(value || 0));
 
 function escapeHtml(value) {
@@ -75,7 +75,8 @@ function clean(value) {
 }
 
 function summarize(product) {
-  const raw = clean(product.short_description || product.description || "");
+  const raw = clean(product.short_description || product.description || "")
+    .replace(/^description\s*[:\-–]?\s*/i, "").replace(/^.*?you could use[^:]*:\s*/i, "");
   return raw.length > 150 ? raw.slice(0, 147).trimEnd() + "…" : raw;
 }
 
@@ -110,7 +111,8 @@ function productJsonLd(product, url) {
     "@type": "Product",
     name: product.name,
     // Source copy sometimes starts with its own "Description" label.
-    description: clean(product.description || product.short_description || "").replace(/^description\s*[:\-–]?\s*/i, ""),
+    description: clean(product.description || product.short_description || "")
+      .replace(/^description\s*[:\-–]?\s*/i, "").replace(/^.*?you could use[^:]*:\s*/i, ""),
     sku: product.sku || undefined,
     image: images.length ? images : undefined,
     brand: { "@type": "Brand", name: STORE_NAME },
@@ -121,7 +123,7 @@ function productJsonLd(product, url) {
       url,
       price: Number(product.price || 0).toFixed(2),
       priceCurrency: "BDT",
-      availability: stock === 0 ? "https://schema.org/OutOfStock" : "https://schema.org/InStock",
+      availability: stock == null ? undefined : stock === 0 ? "https://schema.org/OutOfStock" : "https://schema.org/InStock",
       itemCondition: "https://schema.org/NewCondition",
       seller: { "@type": "Organization", name: STORE_NAME }
     }
@@ -233,11 +235,11 @@ async function main() {
   const productEntries = [];
   for (const product of products) {
     const slug = clean(product.slug);
-    if (!slug) continue;
+    if (!slug || slug === "." || slug === ".." || /[\\/]/.test(slug)) continue;
 
     const price = money(product.price);
     const summary = summarize(product);
-    const title = product.name + " — " + price + " | " + STORE_NAME;
+    const title = product.name + (product.sku ? " #" + product.sku : "") + " — " + price + " | " + STORE_NAME;
     const description = summary
       ? price + " · " + summary
       : product.name + " is " + price + " at " + STORE_NAME + ". Cash on delivery across Bangladesh.";
@@ -262,7 +264,7 @@ async function main() {
   const categoryEntries = [];
   for (const category of categories) {
     const slug = clean(category.slug);
-    if (!slug) continue;
+    if (!slug || slug === "." || slug === ".." || /[\\/]/.test(slug)) continue;
 
     const inCategory = products.filter((product) => product.category_id === category.id);
     const summary = clean(category.description);

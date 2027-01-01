@@ -1,3 +1,4 @@
+import { localDigits } from "./cart";
 import { createClient } from "@supabase/supabase-js";
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL?.trim();
@@ -38,8 +39,7 @@ export type Product = {
   stock_quantity?: number | null;
   tags?: string[];
   created_at?: string;
-  /* Deep-dive product attributes. Populated by the admin or derived from the
-     catalogue when a field is missing. */
+  // Only show attributes that the catalogue supplies.
   materials?: string | null;
   dimensions?: string | null;
   weight?: string | null;
@@ -57,52 +57,16 @@ export type ProductSkill = {
 };
 
 export function productSkills(product: Product): ProductSkill[] {
-  const text = [
-    product.name,
-    product.short_description,
-    product.description,
-    product.materials,
-    product.dimensions,
-    product.care_instructions,
-    ...(product.features || [])
-  ]
-    .filter(Boolean)
-    .join(" ")
-    .toLowerCase();
-
-  const pick = (options: string[], fallback: string): string => {
-    for (const option of options) {
-      if (text.includes(option)) return option;
-    }
-    return fallback;
-  };
-
-  const material = product.materials
-    ? pick([product.materials], product.materials)
-    : pick(
-        ["leather", "vegan leather", "nylon", "polyester", "canvas", "faux leather", "suede", "satin", "beads", "rhinestone"],
-        "Premium quality material"
-      );
-
-  const dimension = product.dimensions || pick(["cm", "inch"], "Compact everyday size");
-  const weight = product.weight || pick(["kg", "g", "gram"], "Lightweight carry");
-  const capacity = product.capacity || pick(["laptop", "13", "15", "a4", "bottle", "essentials"], "Holds your daily essentials");
-  const care = product.care_instructions
-    ? pick([product.care_instructions], product.care_instructions)
-    : "Wipe clean with a soft, damp cloth. Store in a dust bag away from direct sunlight.";
-  const origin = product.origin || "Designed in Bangladesh · Crafted with care";
-  const warranty = product.warranty || "Quality checked before dispatch";
-
-  return [
-    { label: "Material", value: material, icon: "material" },
-    { label: "Dimensions", value: dimension, icon: "ruler" },
-    { label: "Weight", value: weight, icon: "weight" },
-    { label: "Capacity", value: capacity, icon: "bag" },
-    { label: "Care", value: care, icon: "leaf" },
-    { label: "Origin", value: origin, icon: "truck" },
-    { label: "Quality", value: warranty, icon: "shield" },
-    { label: "Rating", value: "5★ — Chosen by our editors", icon: "star" },
+  const facts: [string, string | null | undefined, ProductSkill["icon"]][] = [
+    ["Material", product.materials, "material"],
+    ["Dimensions", product.dimensions, "ruler"],
+    ["Weight", product.weight, "weight"],
+    ["Capacity", product.capacity, "bag"],
+    ["Care", product.care_instructions, "leaf"],
+    ["Origin", product.origin, "truck"],
+    ["Warranty", product.warranty, "shield"],
   ];
+  return facts.flatMap(([label, value, icon]) => value?.trim() ? [{ label, value, icon }] : []);
 }
 
 export type StoreSettings = {
@@ -126,7 +90,7 @@ export const DEFAULT_SETTINGS: StoreSettings = {
 };
 
 const demoImages = [
-  "https://images.unsplash.com/photo-1548036328-c9fa89d128fa?auto=format&fit=crop&w=1000&q=82",
+  "/catalog-demo.webp",
   "https://images.unsplash.com/photo-1584917865442-de89df76afd3?auto=format&fit=crop&w=1000&q=82",
   "https://images.unsplash.com/photo-1590874103328-eac38a683ce7?auto=format&fit=crop&w=1000&q=82",
   "https://images.unsplash.com/photo-1553062407-98eeb64c6a62?auto=format&fit=crop&w=1000&q=82",
@@ -149,26 +113,27 @@ export const DEMO_PRODUCTS: Product[] = [
   { id: "demo-03", name: "The Weekend Edit", slug: "weekend-edit", price: 2490, compare_at_price: 2890, description: "An easy-going companion for weekends, short trips, and everything between.", images: [demoImages[3]], category_id: "travel", featured: true, is_active: true, stock_quantity: 6, tags: ["travel"] },
   { id: "demo-04", name: "Mini Crossbody", slug: "mini-crossbody", price: 1290, description: "Compact, hands-free, and just the right size for your daily essentials.", images: [demoImages[2]], category_id: "crossbody", featured: false, is_active: true, stock_quantity: 16, tags: ["compact"] },
   { id: "demo-05", name: "The Daily Backpack", slug: "daily-backpack", price: 2190, description: "A practical shape with a little polish, made for the days that do not sit still.", images: [demoImages[4]], category_id: "travel", featured: true, is_active: true, stock_quantity: 5, tags: ["work", "travel"] },
-  { id: "demo-06", name: "Soft Form Handbag", slug: "soft-form-handbag", price: 1750, description: "A soft-structured favourite that brings an effortless finish to any look.", images: [demoImages[5]], category_id: "shoulder", featured: false, is_active: true, stock_quantity: 9, tags: ["new"] }
+  { id: "demo-06", name: "Sunset Carry-On", slug: "soft-form-handbag", price: 1750, description: "A bright rolling case with a telescopic handle for weekends away.", images: [demoImages[5]], category_id: "travel", featured: false, is_active: true, stock_quantity: 9, tags: ["new"] }
 ];
 
 export function money(value: number): string {
   return new Intl.NumberFormat("en-BD", {
     style: "currency",
     currency: "BDT",
-    maximumFractionDigits: 0
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2
   }).format(Number(value || 0));
 }
 
 export function slugify(value: string): string {
-  return value.toLowerCase().trim()
-    .replace(/[^a-z0-9]+/g, "-")
+  return value.normalize("NFC").toLowerCase().trim()
+    .replace(/[^\p{L}\p{N}\p{M}]+/gu, "-")
     .replace(/(^-|-$)/g, "");
 }
 
 /** Local Bangladeshi numbers (01XXXXXXXXX) become 8801XXXXXXXXX for wa.me. */
 export function formatWhatsAppNumber(number: string): string {
-  const digits = number.replace(/\D/g, "");
+  const digits = localDigits(number).replace(/\D/g, "");
   if (!digits) return "";
   if (digits.startsWith("00")) return digits.slice(2);
   if (digits.startsWith("880")) return digits;
@@ -190,7 +155,7 @@ export function getProductOrderMessage(product: Product, storeName: string, quan
     "Price: " + money(product.price),
     "Quantity: " + quantity,
     product.category?.name ? "Category: " + product.category.name : null,
-    product.images?.[0] ? "Photo: " + product.images[0] : null
+    typeof window !== "undefined" ? "Link: " + window.location.origin + "/p/" + encodeURIComponent(product.slug || product.id) : null
   ].filter((line): line is string => Boolean(line));
 
   return [

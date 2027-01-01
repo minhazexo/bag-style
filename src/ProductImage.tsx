@@ -21,12 +21,13 @@ type ProductImageProps = {
 
 export function ProductImage({ src, alt, sizes, className, loading, fetchPriority }: ProductImageProps) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const [broken, setBroken] = useState<string | null>(null);
   const useVariants = failedSrc !== src && !missingVariants.has(src) && isVariantableImage(src);
   const fallback = useVariants ? imageVariantUrl(src, 960) : null;
 
   return (
     <img
-      src={fallback || src}
+      src={broken === src ? "/bag-icon.svg" : fallback || src}
       srcSet={useVariants ? imageVariantSrcSet(src) || undefined : undefined}
       sizes={useVariants ? sizes : undefined}
       alt={alt}
@@ -34,7 +35,12 @@ export function ProductImage({ src, alt, sizes, className, loading, fetchPriorit
       loading={loading}
       fetchPriority={fetchPriority}
       decoding="async"
-      onError={useVariants ? () => { missingVariants.add(src); setFailedSrc(src); } : undefined}
+      onError={() => {
+        if (useVariants) {
+          missingVariants.add(src);
+          setFailedSrc(src);
+        } else setBroken(src);
+      }}
     />
   );
 }

@@ -141,34 +141,6 @@
 .store-shell .sf-admin-link { padding: 10px; border: 0; background: none; color: var(--sf-muted); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
 .store-shell .sf-menu-btn { display: none; }
 
-/* ---------- Hero ---------- */
-.store-shell .sf-hero { position: relative; overflow: hidden; background: radial-gradient(120% 95% at 84% 6%, #fbf3df 0%, #fdfaf2 44%, #ffffff 100%); }
-.store-shell .sf-hero-grid { display: grid; grid-template-columns: 1.02fr .98fr; gap: 56px; align-items: center; padding: 64px 24px 68px; }
-.store-shell .sf-hero-copy h1 {
-  margin: 0; font: 500 clamp(42px, 5.2vw, 76px)/1.02 var(--sf-serif); letter-spacing: -.035em;
-}
-.store-shell .sf-hero-copy h1 em { color: var(--sf-clay-text); font-style: italic; }
-.store-shell .sf-hero-sub { max-width: 430px; margin-top: 22px; color: var(--sf-body); font-size: 16px; line-height: 1.75; }
-.store-shell .sf-hero-actions { margin-top: 30px; display: flex; flex-wrap: wrap; gap: 12px; }
-.store-shell .sf-hero-trust { margin: 30px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 10px 22px; list-style: none; }
-.store-shell .sf-hero-trust li { display: flex; align-items: center; gap: 8px; color: var(--sf-body); font-size: 13px; }
-.store-shell .sf-hero-trust svg { color: var(--sf-clay-text); flex-shrink: 0; }
-.store-shell .sf-hero-media {
-  position: relative; min-height: 520px; border-radius: var(--sf-radius-lg); overflow: hidden;
-  background: #efe7d5; box-shadow: var(--sf-shadow);
-}
-.store-shell .sf-hero-media img { width: 100%; height: 100%; min-height: 520px; position: absolute; inset: 0; object-fit: cover; }
-.store-shell .sf-hero-badge {
-  position: absolute; left: 20px; bottom: 20px; padding: 14px 18px; border-radius: 14px;
-  background: rgba(255, 255, 255, .94); backdrop-filter: blur(8px); box-shadow: var(--sf-shadow-soft);
-}
-.store-shell .sf-hero-badge small { display: block; color: var(--sf-muted); font-size: 10px; letter-spacing: .16em; text-transform: uppercase; }
-.store-shell .sf-hero-badge strong { font: 500 18px var(--sf-serif); color: var(--sf-ink); }
-.store-shell .sf-hero-stat {
-  position: absolute; top: 20px; right: 20px; padding: 10px 16px; border-radius: 100px;
-  background: rgba(21, 18, 12, .82); color: #f6efdd; font-size: 12px; font-weight: 600; letter-spacing: .04em;
-}
-
 /* ---------- Trust strip ---------- */
 .store-shell .sf-trust { border-bottom: 1px solid var(--sf-line); background: #fff; }
 .store-shell .sf-trust-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; padding: 26px 24px; }
@@ -479,7 +451,6 @@
 
 /* ---------- Responsive ---------- */
 @media (max-width: 1100px) {
-  .store-shell .sf-hero-grid { gap: 32px; padding: 48px 24px 52px; }
   .store-shell .sf-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .store-shell .sf-loading { grid-template-columns: repeat(3, 1fr); }
   .store-shell .sf-search { width: 150px; }
@@ -490,10 +461,6 @@
   .store-shell .sf-nav, .store-shell .sf-search, .store-shell .sf-admin-link { display: none; }
   .store-shell .sf-menu-btn { display: grid; }
   .store-shell .sf-header-inner { min-height: 66px; gap: 10px; }
-  .store-shell .sf-hero-grid { grid-template-columns: 1fr; }
-  /* Stacked hero: keep the media square so square product shots are not cropped into a banner. */
-  .store-shell .sf-hero-media { min-height: 0; aspect-ratio: 1 / 1; }
-  .store-shell .sf-hero-media img { min-height: 0; }
   .store-shell .sf-trust-grid { grid-template-columns: 1fr 1fr; gap: 16px; }
   /* Keep three tiles in one row on tablet so the odd category is not left alone. */
   .store-shell .sf-tiles { grid-template-columns: repeat(3, 1fr); }
@@ -561,15 +528,6 @@
   .store-shell .sf-announce .sf-wrap { min-height: 42px; }
   .store-shell .sf-announce > .sf-wrap > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .store-shell .sf-announce-links { display: none; }
-  .store-shell .sf-hero-grid { padding: 36px 18px 42px; }
-  .store-shell .sf-hero-copy h1 { font-size: clamp(36px, 9vw, 52px); }
-  .store-shell .sf-hero-sub { font-size: 15px; }
-  /* Stack the hero CTAs so neither pill has to wrap its label on narrow phones. */
-  .store-shell .sf-hero-actions { display: grid; gap: 10px; }
-  .store-shell .sf-hero-actions .sf-btn { width: 100%; }
-  .store-shell .sf-hero-media { min-height: 0; aspect-ratio: 1 / 1; order: -1; }
-  .store-shell .sf-hero-media img { min-height: 0; }
-  .store-shell .sf-hero-stat { top: 14px; right: 14px; font-size: 11px; }
   .store-shell .sf-trust-grid { padding: 18px; }
   .store-shell .sf-trust-item strong { font-size: 12.5px; }
   .store-shell .sf-trust-item small { font-size: 11.5px; }

@@ -27,20 +27,24 @@ export default function App() {
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
 
+  const demo = /^\/demo(?:\/|$)/.test(path);
+
   // One pageview per route change; admin browsing is not storefront traffic.
   useEffect(() => {
-    if (!path.startsWith("/admin")) trackPageview(path);
-  }, [path]);
+    if (!demo && !path.startsWith("/admin")) trackPageview(path);
+  }, [path, demo]);
 
   const navigate = useCallback((nextPath: string, options?: NavigateOptions) => {
+    if (demo && !nextPath.startsWith("/admin")) nextPath = "/demo" + (nextPath === "/" ? "" : nextPath);
+    if (!options?.replace && nextPath === window.location.pathname) return;
     if (options?.replace) window.history.replaceState({}, "", nextPath);
     else window.history.pushState({}, "", nextPath);
     setPath(nextPath);
-    if (!options?.keepScroll) window.scrollTo({ top: 0, behavior: "smooth" });
-  }, []);
+    if (!options?.keepScroll) window.scrollTo({ top: 0, behavior: "instant" });
+  }, [demo]);
 
   if (path.startsWith("/admin")) return <Admin navigate={navigate} />;
 
-  const route = readRoute(path);
-  return <Storefront navigate={navigate} initialSlug={route.productSlug} initialCategorySlug={route.categorySlug} />;
+  const route = readRoute(demo ? path.slice(5) : path);
+  return <Storefront key={demo ? "demo" : "store"} demo={demo} navigate={navigate} initialSlug={route.productSlug} initialCategorySlug={route.categorySlug} />;
 }

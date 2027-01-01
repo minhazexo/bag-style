@@ -3,6 +3,7 @@ import { type ReactNode } from "react";
 export function Icon({ name, size = 20 }: { name: string; size?: number }) {
   const common = { width: size, height: size, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.7, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
   const paths: Record<string, ReactNode> = {
+    heart: <path d="M20.8 5.9c-2.3-2.5-6.3-2.3-8.8.5C9.5 3.6 5.5 3.4 3.2 5.9.9 8.4 1.5 12 4 14.5L12 22l8-7.5c2.5-2.5 3.1-6.1.8-8.6Z" />,
     bag: <><path d="M5 8h14l-1 13H6L5 8Z" /><path d="M9 9V6a3 3 0 0 1 6 0v3" /></>,
     search: <><circle cx="10.8" cy="10.8" r="6.5" /><path d="m16 16 4.5 4.5" /></>,
     arrow: <><path d="M4 12h15" /><path d="m13 5 7 7-7 7" /></>,

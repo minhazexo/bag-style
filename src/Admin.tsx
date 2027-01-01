@@ -238,7 +238,7 @@ export default function Admin({ navigate }: { navigate: (path: string) => void }
       const images = draft.images.split(/\r?\n/).map((value) => value.trim()).filter(Boolean);
       const row = {
         name,
-        slug: slugify(name),
+        slug: products.find(p => p.id === draft.id)?.slug || slugify([name, draft.sku.trim()].filter(Boolean).join("-")) || crypto.randomUUID(),
         description: draft.description.trim(),
         price,
         compare_at_price: draft.compare_at_price ? Number(draft.compare_at_price) : null,
