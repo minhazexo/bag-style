@@ -95,8 +95,13 @@ def check(page):
     el(".shop-menu").get_by_text("Totes").click()
     expect(page).to_have_url(STORE + "/c/totes")
     expect(el(".sf-card")).to_have_count(2)
-    for width in (320, 375, 640, 768, 1024, 1121, 1360):
+    logo = el("header .sf-logo-mark")
+    expect(logo).to_have_attribute("src", "/favicon/web-app-manifest-192x192.png")
+    expect(logo).to_have_js_property("naturalWidth", 192)
+    for width in (320, 375, 400, 640, 768, 1024, 1121, 1360):
         page.set_viewport_size({"width": width, "height": 840})
+        expect(logo).to_be_visible()
+        expect(el('[data-wa="header"]')).to_be_visible()
         assert page.evaluate("""() => [...document.querySelectorAll(
           '.sf-header-inner,.campaign-caption,.sf-card-actions,.sf-toolbar,.shop-filters'
         )].every(el => el.scrollWidth <= el.clientWidth + 2)"""), width
@@ -106,6 +111,7 @@ def check(page):
         dict(bag, id="travel", name="Travel Bag", slug="travel", sku="774", price=1450)
     ]
     page.goto(STORE + "/pair/work-travel")
+    expect(logo).to_be_visible()
     expect(el(".pair-order")).to_contain_text("3,000")
     expect(el(".pair-order")).to_contain_text("Free delivery")
     page.get_by_text("Add both to bag").click()
@@ -126,6 +132,7 @@ def check(page):
 
     before = len(calls)
     page.goto(STORE + "/demo")
+    expect(logo).to_be_visible()
     el(".campaign-link").click()
     expect(page).to_have_url(STORE + "/demo/p/everyday-tote")
     el(".sf-product-page-buy-now").click()

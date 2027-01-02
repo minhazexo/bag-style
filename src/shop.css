@@ -131,7 +131,8 @@ img[src$="/catalog-demo.webp"]:not(.campaign-photo img) { object-position: 87% c
   .demo-banner { font-size: 11px; letter-spacing: 0; gap: 10px; }
   .store-shell .sf-header-inner { gap: 8px; padding-inline: 10px 16px; min-height: 60px; }
   .store-shell .sf-logo-text { font-size: 20px; letter-spacing: .05em; }
-  .store-shell .sf-icon-btn.wa { display: none; }
+  .store-shell .sf-logo { gap: 6px; }
+  .store-shell .sf-logo-mark { width: 44px; height: 44px; }
   .store-shell .sf-bag-btn span { display: none; }
   .store-shell .sf-announce .sf-wrap { justify-content: center; }
   .campaign-inner { display: flex; flex-direction: column-reverse; }
@@ -174,7 +175,17 @@ img[src$="/catalog-demo.webp"]:not(.campaign-photo img) { object-position: 87% c
 @media (min-width: 621px) and (max-width: 760px) {
   .store-shell .sf-card-actions .sf-btn { padding-inline: 4px; gap: 4px; }
 }
+@media (max-width: 399px) {
+  .store-shell .sf-header-inner { gap: 3px; padding-inline: 4px 8px; }
+  .store-shell .sf-logo-text { font-size: clamp(15px, 5vw, 20px); }
+  .store-shell .sf-header-actions { gap: 0; }
+  .store-shell .sf-header .sf-bag-btn { gap: 4px; }
+  .store-shell .pair-page header { grid-template-columns: auto 1fr auto; }
+  .pair-page header .sf-logo { justify-self: center; }
+}
 @media (max-width: 360px) {
+  .store-shell .sf-logo-mark { width: 38px; height: 38px; }
+  .store-shell .sf-logo { gap: 3px; }
   .store-shell .sf-sticky .sf-btn { padding-inline: 5px; font-size: 12px; gap: 4px; }
   .demo-banner { font-size: 10px; gap: 5px; }
   .demo-banner svg { display: none; }

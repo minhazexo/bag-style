@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { Icon } from "./Icon";
+import StoreLogo from "./StoreLogo";
 import { ProductImage } from "./ProductImage";
 import { MAX_LINES, stockLimit, totals, type CartLine } from "./cart";
 import { money, type Product, type StoreSettings } from "./lib";
@@ -39,7 +40,7 @@ export default function PairPage({ slug, products, settings, cart, add, browse, 
     <main className="pair-page">
       <header>
         <button className="sf-link" onClick={browse}><Icon name="arrow" size={16}/> All bags</button>
-        <strong className="sf-logo-text">{settings.store_name}</strong>
+        <StoreLogo name={settings.store_name} onClick={browse} />
         <button className="sf-bag-btn" aria-label="Open bag" onClick={viewBag}><Icon name="bag" size={19}/><b>{count}</b></button>
       </header>
       {loading || error || !pair || items.length !== 2 ? (

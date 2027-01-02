@@ -29,6 +29,7 @@ import { MAX_LINES, inCategory, localDigits, readLocal, restoreCart, savedIds, s
 import Modal from "./Modal";
 import Studio from "./Studio";
 import Hero from "./Hero";
+import StoreLogo from "./StoreLogo";
 import PairPage from "./PairPage";
 
 type OrderReceipt = { id: string; order_number: string; total: number };
@@ -492,9 +493,7 @@ export default function Storefront({ navigate, initialSlug, initialCategorySlug,
           <button className="sf-icon-btn sf-menu-btn" aria-label="Open menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}>
             <Icon name="menu" size={19} />
           </button>
-          <button className="sf-logo" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}>
-            <span className="sf-logo-text">{settings.store_name}</span>
-          </button>
+          <StoreLogo name={settings.store_name} onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })} />
           <nav className="sf-nav">
             <button onClick={clearFilters}>All bags</button>
             {navCategories.map((category) => (
